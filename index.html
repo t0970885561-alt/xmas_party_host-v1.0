@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0d2e24">
+<title>聖誕派對三合一｜主持人管理端</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root {
+    --green-deep: #09271f;
+    --green-mid: #123d32;
+    --red-main: #c92a37;
+    --red-dark: #8c1923;
+    --gold-light: #fae4a7;
+    --gold-main: #f4d58a;
+    --cream: #fff8e9;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", sans-serif;
+    color: var(--cream);
+    background: radial-gradient(circle at 50% 10%, #245c48 0%, #123d32 45%, #071e17 100%);
+    overflow-x: hidden;
+    touch-action: manipulation;
+  }
+
+  #snow-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  @keyframes modalPop {
+    from { opacity: 0; transform: scale(0.92); }
+    to   { opacity: 1; transform: scale(1); }
+  }
+
+  .modal-pop {
+    animation: modalPop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes diceSpin {
+    0%   { transform: rotate(0deg) scale(1); }
+    25%  { transform: rotate(15deg) scale(1.08); }
+    50%  { transform: rotate(-15deg) scale(0.95); }
+    75%  { transform: rotate(10deg) scale(1.05); }
+    100% { transform: rotate(0deg) scale(1); }
+  }
+
+  .dice-rolling {
+    animation: diceSpin 0.45s ease-in-out infinite;
+  }
+
+  .xmas-die-sm {
+    position: relative;
+    width: 104px;
+    height: 104px;
+    border-radius: 24px;
+    background: linear-gradient(145deg, #fffdf8 0%, #f3e4c6 100%);
+    border: 4px solid var(--gold-main);
+    box-shadow: inset 0 0 0 2px #ffffff, 0 8px 0 var(--red-dark), 0 12px 20px rgba(0, 0, 0, 0.4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .xmas-die-sm.locked { cursor: default; }
+
+  .xmas-die-sm::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border: 1.5px dashed rgba(196, 154, 69, 0.55);
+    border-radius: 16px;
+    pointer-events: none;
+  }
+
+  /* 皇家藍金機能卡外框 */
+  .royal-card {
+    position: relative;
+    border-radius: 22px;
+    background: #ffffff;
+    padding: 8px;
+    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5), 0 0 0 1.5px rgba(216, 178, 92, 0.75);
+    user-select: none;
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+  }
+
+  .royal-card-inner {
+    position: relative;
+    border-radius: 16px;
+    border: 2.5px solid #d8b25c;
+    overflow: hidden;
+    background: linear-gradient(180deg, #132e54 0%, #0b1c36 50%, #e7f1f8 50%, #dceaf4 100%);
+  }
+
+  .royal-card-inner.card-front-face {
+    min-height: 340px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .royal-card-inner.card-back-face {
+    background: linear-gradient(180deg, #edf4fa 0%, #dce8f3 100%);
+  }
+
+  .royal-card.selectable { cursor: pointer; }
+  .royal-card.selectable:hover {
+    transform: translateY(-4px) scale(1.02);
+    box-shadow: 0 18px 36px rgba(216, 178, 92, 0.35), 0 0 0 2px #f9e5a8;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+<!-- 全螢幕防偷窺聖誕布幕 -->
+<div id="privacy-curtain" class="fixed inset-0 z-[90] hidden flex-col items-center justify-center bg-gradient-to-b from-[#0a291f] to-[#05140f] text-center p-6 cursor-pointer select-none">
+  <div class="text-6xl mb-4 animate-bounce">🎄🕵️‍♂️</div>
+  <h2 class="text-2xl font-black text-[#f4d58a] tracking-wider">全螢幕防偷窺遮蔽中</h2>
+  <p class="text-sm text-[#c6dad0] mt-2 leading-relaxed">已暫時隱藏所有禮物照片、秘密任務與卡牌明細</p>
+  <div class="mt-6 px-5 py-2.5 rounded-full bg-[#f4d58a]/15 border border-[#f4d58a]/50 text-[#f4d58a] text-xs font-extrabold">
+    👆 點擊畫面任意處解除遮蔽
+  </div>
+</div>
+
+<!-- 主容器 -->
+<div class="relative z-10 min-h-screen flex items-start justify-center px-3 py-4 sm:py-6">
+  <div class="w-full max-w-lg rounded-3xl bg-[#07221a]/86 border border-[#f4d58a]/45 shadow-2xl backdrop-blur-md p-4 sm:p-5">
+
+    <!-- 頂部標題與音效配樂開關 -->
+    <header class="flex items-start justify-between gap-2 pb-3 border-b border-[#f4d58a]/25">
+      <div>
+        <div class="text-[11px] font-extrabold tracking-[0.2em] text-[#f4d58a]">👑 ALL-IN-ONE HOST ✦</div>
+        <h1 class="text-xl sm:text-2xl font-black text-[#fff8e9] drop-shadow mt-0.5">聖誕派對三合一・主持人端</h1>
+        <p class="text-xs text-[#c6dad0] mt-0.5">禮物開箱 ＋ 秘密任務 ＋ 機能卡牌（一房統管）</p>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" id="bgm-btn" class="px-2.5 py-2 rounded-xl bg-[#09271f]/85 border border-[#f4d58a]/40 text-[#f4d58a] text-xs font-extrabold active:scale-95 transition" title="切換聖誕背景音樂">
+          🎵 配樂 關
+        </button>
+        <button type="button" id="sound-btn" class="w-9 h-9 rounded-xl bg-[#09271f]/85 border border-[#f4d58a]/40 text-base flex items-center justify-center active:scale-95 transition" title="音效開關" aria-label="切換音效">
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <!-- 派對房號與雲端連線設定列 -->
+    <section class="mt-3 bg-[#09271f]/75 border border-[#f4d58a]/30 rounded-2xl p-2.5">
+      <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+        <div class="flex items-center gap-1.5 text-xs font-bold text-[#f4d58a]">
+          <span>🏠 派對房號</span>
+          <button type="button" id="sync-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 active:scale-95 transition">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>連線中…
+          </button>
+        </div>
+        <button type="button" id="copy-player-link-btn" class="text-[11px] font-black px-2.5 py-1 rounded-full bg-[#f4d58a] text-[#2b1f08] shadow active:scale-95 transition">
+          🔗 複製玩家三合一連結
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <input type="text" id="room-input" maxlength="16" placeholder="輸入自訂派對房號" class="flex-1 min-w-0 rounded-xl bg-[#fff8e9] text-[#09271f] font-black text-sm px-3 py-1.5 outline-none border-2 border-transparent focus:border-[#f4d58a] uppercase tracking-wider">
+        <button type="button" id="switch-room-btn" class="px-3 py-1.5 rounded-xl bg-[#b52d3a] text-white font-extrabold text-xs shadow active:scale-95 transition whitespace-nowrap">
+          切換房間
+        </button>
+      </div>
+      <div id="cloud-guide-bar" class="hidden mt-2 pt-2 border-t border-[#f4d58a]/20 flex items-center justify-between gap-2">
+        <span class="text-[11px] text-amber-200 leading-snug">📱 本機模式（多支手機連線請點右側設定）</span>
+        <button type="button" id="open-cloud-setup-btn" class="shrink-0 px-2.5 py-1 rounded-xl bg-[#f4d58a] text-[#2b1f08] font-black text-[11px] shadow active:scale-95 transition">
+          ☁️ 連線設定
+        </button>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         統一主持人身分登記列（全場名字只登記一次！）
+         ========================================== -->
+    <section class="mt-3 rounded-2xl bg-gradient-to-r from-[#133b2e] to-[#0b271e] border-2 border-[#f4d58a]/65 p-3 shadow-md">
+      <div id="global-host-name-form">
+        <label for="global-host-name-input" class="block text-xs font-black text-[#fae4a7] mb-1.5">
+          👑 步驟 0：登記主持人名字（全場只需輸入這一次！）
+        </label>
+        <div class="flex gap-2">
+          <input type="text" id="global-host-name-input" maxlength="16" autocomplete="off" placeholder="輸入主持人名字或暱稱（預設：主持人）…" class="flex-1 min-w-0 rounded-xl bg-[#fff8e9] text-[#09271f] font-bold text-sm px-3 py-2 outline-none border-2 border-transparent focus:border-[#f4d58a]">
+          <button type="button" id="save-global-host-name-btn" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#f7dc8e] to-[#e5be67] text-[#2b1f08] font-black text-xs shadow active:scale-95 transition whitespace-nowrap">
+            ✅ 確認登記
+          </button>
+        </div>
+      </div>
+
+      <div id="global-host-name-badge" class="hidden flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-8 h-8 rounded-full bg-[#f4d58a] text-[#2b1f08] font-black text-sm flex items-center justify-center shrink-0">👑</span>
+          <div class="min-w-0">
+            <div class="text-[10px] font-bold text-emerald-300">✅ 已登記主持人身分（禮物與秘密任務通用）</div>
+            <div id="global-host-name-text" class="text-base font-black text-white truncate">主持人</div>
+          </div>
+        </div>
+        <button type="button" id="edit-global-host-name-btn" class="shrink-0 px-2.5 py-1.5 rounded-xl bg-white/10 border border-[#f4d58a]/35 text-[#fae4a7] text-[11px] font-bold active:scale-95 transition">
+          ✏️ 修改
+        </button>
+      </div>
+    </section>
+
+    <!-- 置頂防偷窺、手動同步與全部重置控制列 -->
+    <div class="sticky top-2 z-20 grid grid-cols-12 gap-1.5 mt-3 mb-3 p-2 rounded-2xl bg-[#09271f]/95 border border-[#f4d58a]/45 shadow-lg">
+      <button type="button" id="privacy-curtain-btn" class="col-span-6 py-2.5 px-2 rounded-xl bg-gradient-to-r from-[#d13846] to-[#9c202c] text-white font-black text-xs shadow active:scale-95 transition">
+        🙈 防偷窺遮蔽
+      </button>
+      <button type="button" id="refresh-btn" class="col-span-3 py-2.5 px-1.5 rounded-xl bg-[#f4d58a]/15 border border-[#f4d58a]/40 text-[#f4d58a] font-black text-xs active:scale-95 transition">
+        🔄 同步
+      </button>
+      <button type="button" id="full-reset-all-btn" class="col-span-3 py-2.5 px-1.5 rounded-xl bg-rose-950/90 border border-rose-400/55 text-rose-200 font-black text-xs active:scale-95 transition" title="清空整個資料庫並重置所有遊戲">
+        💣 全重置
+      </button>
+    </div>
+
+    <!-- 四大功能切換分頁 -->
+    <nav class="grid grid-cols-4 gap-1 p-1.5 rounded-2xl bg-[#051a14]/85 border border-[#f4d58a]/30 mb-4" role="tablist">
+      <button type="button" id="tab-gifts-btn" role="tab" aria-selected="true" class="py-2 px-1 rounded-xl text-[11px] font-black bg-gradient-to-r from-[#f7dc8e] to-[#e5be67] text-[#2b1f08] shadow transition">
+        🎁 禮物 (<span id="tab-gift-badge">0/8</span>)
+      </button>
+      <button type="button" id="tab-missions-btn" role="tab" aria-selected="false" class="py-2 px-1 rounded-xl text-[11px] font-extrabold text-[#c6dad0] hover:text-white transition">
+        🎯 任務 (<span id="tab-mission-badge">0</span>)
+      </button>
+      <button type="button" id="tab-cards-btn" role="tab" aria-selected="false" class="py-2 px-1 rounded-xl text-[11px] font-extrabold text-[#c6dad0] hover:text-white transition">
+        🃏 命運 (<span id="tab-card-badge">14</span>)
+      </button>
+      <button type="button" id="tab-dress-btn" role="tab" aria-selected="false" class="py-2 px-1 rounded-xl text-[11px] font-extrabold text-[#c6dad0] hover:text-white transition">
+        👗 服裝 (<span id="tab-dress-badge">0</span>)
+      </button>
+    </nav>
+
+    <!-- ==========================================
+         分頁 1：🎁 聖誕禮物秘密開箱管理
+         ========================================== -->
+    <div id="panel-gifts" class="space-y-4">
+      <section class="p-3.5 rounded-2xl bg-[#09271f]/80 border border-[#f4d58a]/30 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-extrabold text-[#f4d58a]">
+              👥 派對人數 <span class="text-[10px] font-bold text-[#c6dad0]">(2–15 人)</span>
+            </div>
+            <div id="dice-sync-hint" class="text-[11px] font-bold text-emerald-300 mt-0.5">
+              🎲 玩家骰子自動對應：1–8 號
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="slot-minus" class="w-9 h-9 rounded-xl bg-[#fff8e9]/15 text-[#f4d58a] font-black text-lg active:scale-90 disabled:opacity-35 transition">−</button>
+            <span id="host-slot-val" class="w-12 text-center font-black text-base text-[#f4d58a]">8 人</span>
+            <button type="button" id="slot-plus" class="w-9 h-9 rounded-xl bg-[#fff8e9]/15 text-[#f4d58a] font-black text-lg active:scale-90 disabled:opacity-35 transition">＋</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-5 gap-1.5">
+          <button type="button" data-preset-slots="6" class="preset-slot-btn py-1.5 rounded-xl text-[11px] font-extrabold border border-[#f4d58a]/30 bg-white/5 text-[#d4e6dc] active:scale-95 transition">6 人</button>
+          <button type="button" data-preset-slots="8" class="preset-slot-btn py-1.5 rounded-xl text-[11px] font-extrabold border border-[#f4d58a]/30 bg-white/5 text-[#d4e6dc] active:scale-95 transition">8 人</button>
+          <button type="button" data-preset-slots="10" class="preset-slot-btn py-1.5 rounded-xl text-[11px] font-extrabold border border-[#f4d58a]/30 bg-white/5 text-[#d4e6dc] active:scale-95 transition">10 人</button>
+          <button type="button" data-preset-slots="12" class="preset-slot-btn py-1.5 rounded-xl text-[11px] font-extrabold border border-[#f4d58a]/30 bg-white/5 text-[#d4e6dc] active:scale-95 transition">12 人</button>
+          <button type="button" data-preset-slots="15" class="preset-slot-btn py-1.5 rounded-xl text-[11px] font-extrabold border border-[#f4d58a]/30 bg-white/5 text-[#d4e6dc] active:scale-95 transition">15 人</button>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#f4d58a]/15">
+          <div class="text-xs font-bold text-[#d4e6dc]">
+            已上傳 <strong id="uploaded-count" class="text-[#f4d58a] text-sm">0</strong>/<span id="total-slots-text">8</span>｜已看 <strong id="viewed-count" class="text-emerald-300 text-sm">0</strong>
+          </div>
+          <button type="button" id="host-dice-btn" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#f7dc8e] to-[#e5be67] text-[#2b1f08] font-black text-xs shadow active:scale-95 transition">
+            🎲 抽號 (1–8)
+          </button>
+        </div>
+      </section>
+
+      <!-- 主持人選號格線 -->
+      <section id="host-gift-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></section>
+
+      <!-- 👑 主持人擲骰抽號＆上傳自己的禮物區塊 -->
+      <section class="p-3.5 rounded-2xl bg-[#09271f]/80 border border-[#f4d58a]/35 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-black text-[#f4d58a]">👑 主持人上傳自己的禮物</span>
+          <button type="button" id="toggle-host-gift-box-btn" class="px-3 py-1 rounded-full bg-[#f4d58a]/20 border border-[#f4d58a]/45 text-[#fae4a7] text-[11px] font-extrabold active:scale-95 transition">
+            🎁 展開擲骰上傳
+          </button>
+        </div>
+
+        <div id="host-own-gift-body" class="hidden space-y-3 pt-2 border-t border-[#f4d58a]/20">
+          <div id="host-gift-done-banner" class="hidden rounded-2xl bg-gradient-to-b from-[#164a38] to-[#09271f] border border-[#f4d58a] p-4 text-center">
+            <div class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-[11px] font-extrabold">
+              ✅ 主持人禮物已秘密封存上傳
+            </div>
+            <div class="text-xs text-[#d4e6dc] mt-2">你的專屬禮物號碼</div>
+            <div class="my-2.5 mx-auto w-28 h-28 rounded-2xl bg-gradient-to-br from-[#fffdf8] to-[#f3e4c6] border-3 border-[#f4d58a] shadow-lg flex flex-col items-center justify-center">
+              <div id="host-result-emoji" class="text-3xl leading-none">🎄</div>
+              <div id="host-result-badge" class="text-3xl font-black text-[#b52d3a] leading-none mt-1">1 號</div>
+            </div>
+            <div id="host-gift-done-text" class="text-[11px] text-[#f4d58a] font-bold">
+              內容已隱藏封存，並同步加入上方開箱格子中！
+            </div>
+            <button type="button" id="host-reupload-btn" class="mt-3 w-full py-2 px-3 rounded-xl bg-white/10 border border-[#f4d58a]/40 text-[#f4d58a] text-xs font-extrabold active:scale-95 transition disabled:opacity-45">
+              🔄 傳錯了？重新上傳（剩餘 3 次）
+            </button>
+          </div>
+
+          <div id="host-own-dice-wrap" class="rounded-2xl bg-[#051a14]/70 border border-[#f4d58a]/25 p-3.5 text-center">
+            <div id="host-own-dice-title" class="text-xs font-extrabold text-[#f4d58a] mb-2.5">1️⃣ 擲 1–8 幸運骰抽出你的禮物編號</div>
+            <div class="flex flex-col items-center">
+              <div id="host-own-die" class="xmas-die-sm" role="button" tabindex="0">
+                <div id="host-own-die-emoji" class="text-3xl leading-none">🎄</div>
+                <div id="host-own-die-num" class="text-2xl font-black text-[#b52d3a] leading-none mt-1">?</div>
+              </div>
+              <div id="host-own-dice-status" class="mt-2.5 text-xs font-black text-[#f4d58a]">按下按鈕擲出主持人專屬編號！</div>
+            </div>
+            <button type="button" id="host-own-roll-btn" class="mt-2.5 w-full py-2.5 rounded-xl bg-gradient-to-r from-[#d83b49] to-[#9c202c] text-white font-black text-xs sm:text-sm shadow active:scale-[0.98] transition disabled:opacity-55">
+              🎲 擲出主持人幸運編號！
+            </button>
+          </div>
+
+          <div id="host-own-form-wrap" class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-[#f4d58a]">2️⃣ 填寫並秘密上傳</span>
+              <span id="host-own-slot-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-[#fff8e9]/10 text-[#c6dad0] border border-[#f4d58a]/30">請先擲骰抽出編號</span>
+            </div>
+
+            <input type="text" id="host-gift-name-input" maxlength="30" placeholder="禮物名字（必填，例如：香氛蠟燭）" class="w-full rounded-xl bg-[#fff8e9] text-[#09271f] font-bold text-xs sm:text-sm px-3 py-2.5 outline-none border-2 border-transparent focus:border-[#f4d58a]">
+
+            <label for="host-photo-input" class="block w-full rounded-2xl border-2 border-dashed border-[#f4d58a]/50 bg-[#051a14]/65 p-3 text-center cursor-pointer active:scale-[0.99] transition">
+              <div id="host-upload-placeholder" class="py-1.5">
+                <div class="text-2xl mb-1">📷</div>
+                <div class="text-xs font-extrabold text-[#fff8e9]">點擊拍照或選擇禮物照片（必填）</div>
+              </div>
+              <div id="host-preview-wrap" class="hidden">
+                <img id="host-preview-img" src="" alt="禮物預覽" class="w-full max-h-40 object-contain rounded-xl mx-auto bg-black/20">
+                <div id="host-compress-info" class="text-[10px] text-emerald-300 font-bold mt-1.5"></div>
+              </div>
+            </label>
+            <input type="file" id="host-photo-input" accept="image/*" class="hidden">
+
+            <div class="rounded-xl bg-[#fff8e9]/10 border border-[#f4d58a]/25 px-3 py-2 flex items-center justify-between text-xs">
+              <span class="text-[#c6dad0]">🎅 送禮人（開箱預設隱藏）：</span>
+              <strong id="host-gift-auto-giver" class="text-[#fae4a7]">主持人</strong>
+            </div>
+
+            <button type="button" id="host-submit-gift-btn" class="w-full py-3 rounded-xl bg-gradient-to-r from-[#f7dc8e] to-[#e5be67] text-[#2b1f08] font-black text-xs sm:text-sm shadow active:scale-[0.98] transition disabled:opacity-50">
+              🎁 秘密封存並上傳主持人禮物！
+            </button>
+            <button type="button" id="host-cancel-reupload-btn" class="hidden w-full py-2 rounded-xl bg-white/10 border border-white/20 text-[#d4e6dc] text-xs font-extrabold">
+              ↩ 取消重傳，返回號碼牌
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="pt-3 border-t border-[#f4d58a]/20 grid grid-cols-2 gap-2">
+        <button type="button" id="reset-viewed-btn" class="py-2.5 px-2 rounded-xl bg-[#f4d58a]/20 border border-[#f4d58a]/40 text-[#f4d58a] text-xs font-extrabold active:scale-95 transition">
+          🔄 重設「已查看」
+        </button>
+        <button type="button" id="clear-gifts-btn" class="py-2.5 px-2 rounded-xl bg-[#b52d3a]/25 border border-[#b52d3a]/60 text-red-200 text-xs font-extrabold active:scale-95 transition">
+          🗑️ 清空本輪禮物
+        </button>
+      </section>
+    </div>
+
+    <!-- ==========================================
+         分頁 2：🎯 聖誕秘密任務總控（含主持人自身任務與監督抽選）
+         ========================================== -->
+    <div id="panel-missions" class="hidden space-y-4">
+      <!-- 區塊 A：主持人自己的任務 & 隨機抽選監督玩家 -->
+      <section class="p-3.5 rounded-2xl bg-[#09271f]/80 border border-[#f4d58a]/35">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <span class="text-xs font-black text-[#f4d58a]">👑 主持人的秘密任務</span>
+          <span class="text-[11px] text-[#c6dad0]">牌庫剩餘 <strong id="remain-count" class="text-[#fae4a7]">30</strong> 張</span>
+        </div>
+
+        <div id="host-mission-card" role="button" tabindex="0" class="rounded-2xl bg-gradient-to-br from-[#fff8e9] to-[#f3e4c6] text-[#173629] border-2 border-[#e5be67] p-4 text-center cursor-pointer select-none mb-2.5 shadow-md"></div>
+
+        <button type="button" id="host-draw-btn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-[#f7dc8e] to-[#e5be67] text-[#2b1f08] font-black text-sm shadow active:scale-[0.98] transition disabled:opacity-55">
+          🎲 抽取主持人自己的秘密任務
+        </button>
+
+        <!-- 隨機抽選一位玩家監督主持人 -->
+        <div class="mt-3 pt-3 border-t border-dashed border-[#f4d58a]/30">
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#c92a37]/20 border border-[#f4d58a]/40 mb-2.5 text-xs font-extrabold">
+            <span class="text-[#fae4a7]">👀 主持人任務監督人：</span>
+            <span id="sup-current-name" class="text-white">尚未抽選</span>
+          </div>
+          <button type="button" id="pick-sup-btn" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-[#df3947] to-[#8c1923] text-white font-black text-xs sm:text-sm shadow active:scale-[0.98] transition disabled:opacity-55">
+            🎲 隨機選一位玩家看我有沒有達成
+          </button>
+        </div>
+      </section>
+
+      <!-- 區塊 B：所有人（含主持人）任務總覽與完成度統計 -->
+      <section class="p-3.5 rounded-2xl bg-[#09271f]/80 border border-[#f4d58a]/35">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span class="text-xs font-black text-[#f4d58a]">📋 所有人秘密任務總覽</span>
+          <button type="button" id="toggle-list-shield-btn" class="px-3 py-1 rounded-full bg-[#f4d58a]/15 border border-[#f4d58a]/45 text-[#fae4a7] text-[11px] font-extrabold active:scale-95 transition">
+            👁️ 顯示全部任務
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 mb-3">
+          <div class="rounded-xl bg-[#fff8e9]/10 border border-[#f4d58a]/25 p-2 text-center">
+            <div id="stat-total" class="text-lg font-black text-[#fae4a7]">0</div>
+            <div class="text-[10px] text-[#c6dad0]">總抽籤人數</div>
+          </div>
+          <div class="rounded-xl bg-[#fff8e9]/10 border border-[#f4d58a]/25 p-2 text-center">
+            <div id="stat-done" class="text-lg font-black text-[#fae4a7]">0</div>
+            <div class="text-[10px] text-[#c6dad0]">已完成人數</div>
+          </div>
+          <div class="rounded-xl bg-[#fff8e9]/10 border border-[#f4d58a]/25 p-2 text-center">
+            <div id="stat-rate" class="text-lg font-black text-[#fae4a7]">0%</div>
+            <div class="text-[10px] text-[#c6dad0]">任務完成率</div>
+          </div>
+        </div>
+
+        <div id="host-list" class="space-y-2 max-h-96 overflow-y-auto pr-0.5"></div>
+
+        <div class="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-[#f4d58a]/20">
+          <button type="button" id="copy-stats-btn" class="py-2.5 px-2 rounded-xl bg-[#fff8e9]/10 border border-[#f4d58a]/35 text-[#fff8e9] text-xs font-extrabold active:scale-95 transition">
+            📋 複製任務統計
+          </button>
+          <button type="button" id="reset-missions-btn" class="py-2.5 px-2 rounded-xl bg-[#b52d3a]/25 border border-[#b52d3a]/60 text-red-200 text-xs font-extrabold active:scale-95 transition">
+            🔄 重新洗牌任務
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==========================================
+         分頁 3：🃏 聖誕命運總控（含主持人開關鎖定 + 主持人自己抽卡 + 監督確認後 3 選 1）
+         ========================================== -->
+    <div id="panel-cards" class="hidden space-y-4">
+      <!-- 區塊 0：🔒 預防提前抽取開關（主持人總控鎖） -->
+      <section class="p-3.5 rounded-2xl bg-[#09271f]/90 border-2 border-[#f4d58a]/55 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-black text-[#fae4a7]">🚦 聖誕命運抽卡總開關</div>
+          <div id="card-lock-status-desc" class="text-[11px] text-rose-200 font-bold mt-0.5">
+            🔒 目前禁止抽取（預防玩家提前偷抽）
+          </div>
+        </div>
+        <button type="button" id="toggle-card-draw-lock-btn" class="shrink-0 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#d83b49] to-[#9c202c] text-white font-black text-xs shadow active:scale-95 transition">
+          🔒 已禁止（點此開放）
+        </button>
+      </section>
+
+      <!-- 區塊 A：👑 主持人自己抽取聖誕命運（監督人確認達成任務後自動解鎖 3 選 1） -->
+      <section class="p-3.5 rounded-2xl bg-gradient-to-b from-[#132e54]/90 to-[#09182d]/95 border border-[#d8b25c]/55 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-xs sm:text-sm font-black text-[#f9e5a8]">👑 主持人抽取自己的聖誕命運</span>
+          <span id="host-card-vip-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-white/10 text-[#bdd0e6] border border-white/20">
+            一般單抽（待監督人確認任務）
+          </span>
+        </div>
+
+        <div id="host-card-vip-hint" class="rounded-xl bg-[#d8b25c]/15 border border-[#f9e5a8]/45 px-3 py-2 text-[11px] text-[#f9e5a8] leading-relaxed">
+          💡 若你已抽秘密任務並經由被抽中的監督玩家在手機上按下「✅ 回報達成任務」，此處將自動解鎖<strong>「👑 3 選 1」特權</strong>！
+        </div>
+
+        <!-- 主持人一般單抽 -->
+        <div id="host-card-single-stage" class="flex flex-col items-center">
+          <div class="w-full max-w-[230px]" id="host-card-back-wrap"></div>
+          <button type="button" id="host-draw-single-card-btn" class="mt-3 w-full py-3 rounded-2xl bg-gradient-to-r from-[#f9e5a8] to-[#d8b25c] text-[#171104] font-black text-xs sm:text-sm shadow active:scale-[0.98] transition disabled:opacity-50">
+            🃏 抽取主持人聖誕命運（限抽一次）
+          </button>
+        </div>
+
+        <!-- 主持人 3 選 1：從覆蓋牌庫挑 3 張 -->
+        <div id="host-card-pool-stage" class="hidden space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-[#f9e5a8]">👆 請從下方牌庫點選 3 張候選牌：</span>
+            <span id="host-picked-counter-pill" class="px-2.5 py-0.5 rounded-full bg-[#f9e5a8] text-[#171104] text-[11px] font-black">已選 0 / 3</span>
+          </div>
+          <div id="host-pool-cards-grid" class="grid grid-cols-4 gap-2"></div>
+        </div>
+
+        <!-- 主持人 3 選 1：翻開正面檢視後選 1 張 -->
+        <div id="host-card-triple-stage" class="hidden space-y-3">
+          <div class="text-center text-xs font-extrabold text-[#f9e5a8]">👀 這 3 張已為你鎖定！請檢視說明後保留 1 張：</div>
+          <div id="host-triple-cards-grid" class="space-y-3"></div>
+        </div>
+
+        <!-- 主持人已抽卡鎖定手牌 -->
+        <div id="host-card-owned-stage" class="hidden flex flex-col items-center">
+          <div class="w-full flex items-center justify-between mb-2">
+            <span id="host-owned-card-tag" class="text-xs font-black text-[#f9e5a8]">✅ 主持人的聖誕命運</span>
+            <button type="button" id="toggle-host-card-shield-btn" class="px-3 py-1 rounded-full bg-white/10 border border-[#d8b25c]/45 text-[#f9e5a8] text-[11px] font-extrabold active:scale-95 transition">
+              🙈 暫時遮蔽卡面
+            </button>
+          </div>
+          <div class="w-full max-w-[290px]" id="host-owned-card-render"></div>
+        </div>
+      </section>
+
+      <!-- 區塊 B：玩家名單管理（授予／收回 3 選 1） -->
+      <section class="p-3.5 rounded-2xl bg-[#09271f]/80 border border-[#f4d58a]/40 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-xs sm:text-sm font-black text-[#f4d58a]">📋 玩家名單（授予／收回 3 選 1 特權）</span>
+          <button type="button" id="sync-mission-vip-btn" class="px-2.5 py-1 rounded-full bg-gradient-to-r from-[#f7dc8e] to-[#e5be67] text-[#2b1f08] text-[11px] font-black shadow active:scale-95 transition">
+            📥 同步任務完成者
+          </button>
+        </div>
+        <p class="text-[11px] text-[#c6dad0] leading-relaxed">
+          完成秘密任務的玩家會自動獲得「3 選 1」；主持人也可以在此直接點擊給予或<strong>收回（按錯可反悔並退回卡牌）</strong>！
+        </p>
+
+        <div class="flex gap-2">
+          <input type="text" id="add-vip-name-input" maxlength="16" placeholder="輸入玩家名字加入特權名單…" class="flex-1 min-w-0 rounded-xl bg-[#fff8e9] text-[#09271f] font-bold text-sm px-3 py-2 outline-none border-2 border-transparent focus:border-[#f4d58a]">
+          <button type="button" id="add-vip-btn" class="px-3.5 py-2 rounded-xl bg-[#f4d58a] text-[#2b1f08] font-black text-xs shadow active:scale-95 transition whitespace-nowrap">
+            ＋ 給予 3 選 1
+          </button>
+        </div>
+
+        <div id="players-roster-list" class="space-y-2 max-h-60 overflow-y-auto pr-0.5"></div>
+      </section>
+
+      <!-- 區塊 C：牌庫張數統計 -->
+      <section class="p-3.5 rounded-2xl bg-[#09271f]/80 border border-[#f4d58a]/35 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs sm:text-sm font-black text-[#f4d58a]">🃏 聖誕命運牌庫狀態</span>
+          <span class="text-xs font-bold text-[#c6dad0]">
+            剩餘 <strong id="remain-cards-text" class="text-[#f4d58a] text-sm">14</strong> / <span id="total-cards-text">14</span> 張（已抽 <strong id="drawn-cards-text" class="text-emerald-300">0</strong> 張）
+          </span>
+        </div>
+
+        <div id="deck-breakdown-grid" class="grid grid-cols-2 gap-2"></div>
+
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-[#f4d58a]/20">
+          <button type="button" id="edit-deck-btn" class="py-2.5 px-2 rounded-xl bg-[#f4d58a]/20 border border-[#f4d58a]/45 text-[#f4d58a] text-xs font-extrabold active:scale-95 transition">
+            ⚙️ 調整各卡牌張數
+          </button>
+          <button type="button" id="reset-deck-btn" class="py-2.5 px-2 rounded-xl bg-[#b52d3a]/25 border border-[#b52d3a]/60 text-red-200 text-xs font-extrabold active:scale-95 transition">
+            🔄 重新洗牌新一輪
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==========================================
+         分頁 4：👗 服裝主題符合度統計（主持人專屬統計表）
+         ========================================== -->
+    <div id="panel-dress" class="hidden space-y-4">
+      <section class="p-3.5 rounded-2xl bg-[#09271f]/80 border border-[#f4d58a]/40 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-xs sm:text-sm font-black text-[#f4d58a]">👗 聖誕派對服裝主題統計</span>
+          <button type="button" id="sync-dress-roster-btn" class="px-2.5 py-1 rounded-full bg-gradient-to-r from-[#f7dc8e] to-[#e5be67] text-[#2b1f08] text-[11px] font-black shadow active:scale-95 transition">
+            📥 匯入全場玩家名單
+          </button>
+        </div>
+
+        <div class="flex gap-2">
+          <input type="text" id="dress-theme-input" maxlength="24" placeholder="設定今日服裝主題（例如：紅綠聖誕風、醜毛衣）" class="flex-1 min-w-0 rounded-xl bg-[#fff8e9] text-[#09271f] font-bold text-xs sm:text-sm px-3 py-2 outline-none border-2 border-transparent focus:border-[#f4d58a]">
+          <button type="button" id="save-dress-theme-btn" class="px-3 py-2 rounded-xl bg-[#f4d58a]/25 border border-[#f4d58a]/50 text-[#fae4a7] font-black text-xs active:scale-95 transition whitespace-nowrap">
+            儲存主題
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div class="rounded-xl bg-[#fff8e9]/10 border border-[#f4d58a]/25 p-2 text-center">
+            <div id="dress-stat-total" class="text-lg font-black text-[#fae4a7]">0</div>
+            <div class="text-[10px] text-[#c6dad0]">統計總人數</div>
+          </div>
+          <div class="rounded-xl bg-[#fff8e9]/10 border border-[#f4d58a]/25 p-2 text-center">
+            <div id="dress-stat-pass" class="text-lg font-black text-emerald-300">0</div>
+            <div class="text-[10px] text-[#c6dad0]">✅ 符合主題</div>
+          </div>
+          <div class="rounded-xl bg-[#fff8e9]/10 border border-[#f4d58a]/25 p-2 text-center">
+            <div id="dress-stat-rate" class="text-lg font-black text-[#fae4a7]">0%</div>
+            <div class="text-[10px] text-[#c6dad0]">主題合格率</div>
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <input type="text" id="add-dress-name-input" maxlength="16" placeholder="手動新增參加者名字…" class="flex-1 min-w-0 rounded-xl bg-[#fff8e9] text-[#09271f] font-bold text-sm px-3 py-2 outline-none border-2 border-transparent focus:border-[#f4d58a]">
+          <button type="button" id="add-dress-person-btn" class="px-3.5 py-2 rounded-xl bg-[#f4d58a] text-[#2b1f08] font-black text-xs shadow active:scale-95 transition whitespace-nowrap">
+            ＋ 新增人員
+          </button>
+        </div>
+
+        <div id="dress-roster-list" class="space-y-2 max-h-80 overflow-y-auto pr-0.5"></div>
+
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-[#f4d58a]/20">
+          <button type="button" id="copy-dress-stats-btn" class="py-2.5 px-2 rounded-xl bg-[#fff8e9]/10 border border-[#f4d58a]/35 text-[#fff8e9] text-xs font-extrabold active:scale-95 transition">
+            📋 複製服裝統計
+          </button>
+          <button type="button" id="reset-dress-btn" class="py-2.5 px-2 rounded-xl bg-[#b52d3a]/25 border border-[#b52d3a]/60 text-red-200 text-xs font-extrabold active:scale-95 transition">
+            🔄 重設服裝判定
+          </button>
+        </div>
+      </section>
+    </div>
+
+  </div>
+</div>
+
+<!-- 調整各張卡牌張數彈窗 -->
+<div id="deck-config-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#164432] to-[#0b241a] border-2 border-[#f4d58a] p-5 shadow-2xl modal-pop">
+    <div class="flex items-center justify-between mb-2">
+      <h3 class="text-base font-black text-[#f4d58a]">⚙️ 設定各類機能卡張數</h3>
+      <button type="button" id="close-deck-config-btn" class="w-8 h-8 rounded-xl bg-white/10 text-white font-bold">✕</button>
+    </div>
+    <p class="text-[11px] text-[#d4e6dc] mb-3">儲存後會依此配置重新產生全新洗牌牌庫（目前總計 <strong id="config-sum-text" class="text-[#f4d58a]">14</strong> 張）：</p>
+    <div id="deck-config-rows" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+    <div class="grid grid-cols-2 gap-2 mt-4">
+      <button type="button" id="cancel-deck-config-btn" class="py-2.5 rounded-xl bg-white/10 text-white text-xs font-extrabold">取消</button>
+      <button type="button" id="apply-deck-config-btn" class="py-2.5 rounded-xl bg-gradient-to-r from-[#f7dc8e] to-[#e5be67] text-[#2b1f08] text-xs font-black shadow">✅ 套用並重新洗牌</button>
+    </div>
+  </div>
+</div>
+
+<!-- 主持人隨機抽號骰子彈窗 -->
+<div id="host-dice-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="w-full max-w-xs rounded-3xl bg-gradient-to-b from-[#174836] to-[#0b241a] border-2 border-[#f4d58a] p-5 text-center shadow-2xl modal-pop">
+    <div class="flex items-center justify-between mb-2">
+      <span id="host-dice-title" class="text-xs font-black text-[#f4d58a]">🎲 幸運抽號骰（1–8）</span>
+      <button type="button" id="close-host-dice-btn" class="w-8 h-8 rounded-xl bg-white/10 text-[#fff8e9] font-bold">✕</button>
+    </div>
+    <div class="my-4 flex flex-col items-center">
+      <div id="host-die-box" class="w-28 h-28 rounded-3xl bg-gradient-to-br from-[#fffdf8] to-[#f3e4c6] border-4 border-[#f4d58a] shadow-xl flex flex-col items-center justify-center">
+        <div id="host-die-emoji" class="text-4xl leading-none">🎄</div>
+        <div id="host-die-num" class="text-3xl font-black text-[#b52d3a] mt-1">?</div>
+      </div>
+      <div id="host-die-msg" class="text-xs font-extrabold text-[#f4d58a] mt-3 min-h-[20px]">按下按鈕隨機抽出號碼</div>
+    </div>
+    <div class="space-y-2">
+      <button type="button" id="roll-host-dice-btn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-[#d83b49] to-[#9c202c] text-white font-black text-sm shadow active:scale-95 transition">
+        🎲 開始擲骰！
+      </button>
+      <button type="button" id="open-rolled-gift-btn" class="hidden w-full py-2.5 rounded-2xl bg-[#f4d58a] text-[#2b1f08] font-black text-xs shadow active:scale-95 transition">
+        🎁 直接查看此號禮物
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 禮物亮牌檢視彈窗 -->
+<div id="reveal-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#174836] to-[#0b241a] border-2 border-[#f4d58a] p-4 shadow-2xl modal-pop">
+    <div class="flex items-center justify-between gap-2 mb-3">
+      <div class="flex items-center gap-2">
+        <span id="modal-slot-badge" class="px-3 py-1 rounded-full bg-[#c92a37] text-white font-black text-sm shadow">1 號禮物</span>
+        <button type="button" id="modal-shield-btn" class="px-2.5 py-1 rounded-full bg-[#f4d58a]/20 border border-[#f4d58a]/50 text-[#f4d58a] text-[11px] font-extrabold active:scale-95">
+          🙈 暫時遮蔽
+        </button>
+      </div>
+      <button type="button" id="close-reveal-btn" class="w-8 h-8 rounded-xl bg-white/10 text-[#fff8e9] font-bold">✕</button>
+    </div>
+
+    <div id="modal-content-box" class="relative rounded-2xl overflow-hidden bg-[#09271f] border border-[#f4d58a]/40 cursor-pointer select-none">
+      <div id="modal-real-view" class="p-3 text-center">
+        <img id="modal-photo" src="" alt="禮物照片" class="w-full max-h-64 object-contain rounded-xl bg-black/25 mx-auto">
+        <div class="mt-3 text-xs font-bold text-[#c6dad0]">禮物名字</div>
+        <div id="modal-gift-name" class="text-xl font-black text-[#f4d58a] mt-0.5 break-words"></div>
+        <div class="text-[10px] text-[#c6dad0]/75 mt-2">💡 點擊照片區域可瞬間遮蔽防偷窺</div>
+      </div>
+
+      <div id="modal-shield-view" class="hidden min-h-[260px] flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-[#10382b] to-[#071d16]">
+        <div class="text-5xl mb-2">🙈🎄</div>
+        <div class="text-base font-black text-[#f4d58a]">禮物已暫時遮蔽</div>
+        <div class="text-xs text-[#c6dad0] mt-1">再次點擊此處重新顯示照片與名稱</div>
+      </div>
+    </div>
+
+    <div class="mt-3 p-2.5 rounded-2xl bg-[#09271f]/80 border border-[#f4d58a]/25 flex items-center justify-between gap-2">
+      <span class="text-xs font-bold text-[#c6dad0]">🎅 送禮人：</span>
+      <span id="modal-giver-text" class="text-sm font-black text-[#fff8e9]">🔒 已隱藏</span>
+      <button type="button" id="reveal-giver-btn" class="px-3 py-1 rounded-xl bg-[#f4d58a] text-[#2b1f08] text-xs font-black active:scale-95">
+        ✨ 揭曉
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 mt-3">
+      <button type="button" id="move-slot-btn" class="py-2 rounded-xl bg-white/10 border border-white/20 text-[#fff8e9] text-xs font-bold active:scale-95">
+        ✏️ 更改編號
+      </button>
+      <button type="button" id="delete-gift-btn" class="py-2 rounded-xl bg-[#b52d3a]/30 border border-[#b52d3a]/60 text-red-200 text-xs font-bold active:scale-95">
+        🗑️ 刪除此禮物
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 更改編號彈窗 -->
+<div id="move-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="w-full max-w-xs rounded-3xl bg-gradient-to-b from-[#164432] to-[#0b241a] border border-[#f4d58a] p-5 text-center shadow-2xl modal-pop">
+    <h3 class="text-base font-black text-[#f4d58a]">✏️ 更改禮物編號</h3>
+    <p id="move-desc" class="text-xs text-[#d4e6dc] mt-1.5"></p>
+    <div id="move-slot-grid" class="grid grid-cols-5 gap-2 mt-4"></div>
+    <button type="button" id="move-cancel-btn" class="mt-4 w-full py-2.5 rounded-xl bg-white/10 text-[#fff8e9] text-xs font-extrabold">取消</button>
+  </div>
+</div>
+
+<!-- 自訂確認彈窗 -->
+<div id="confirm-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="w-full max-w-xs rounded-3xl bg-gradient-to-b from-[#164432] to-[#0b241a] border border-[#f4d58a] p-5 text-center shadow-2xl modal-pop">
+    <div id="confirm-icon" class="text-3xl mb-2">🎁</div>
+    <h3 id="confirm-title" class="text-base font-black text-[#f4d58a]">確認操作</h3>
+    <p id="confirm-desc" class="text-xs text-[#d4e6dc] mt-2 leading-relaxed"></p>
+    <div class="grid grid-cols-2 gap-2.5 mt-5">
+      <button type="button" id="confirm-cancel" class="py-2.5 rounded-xl bg-white/10 text-[#fff8e9] text-xs font-extrabold">先不要</button>
+      <button type="button" id="confirm-ok" class="py-2.5 rounded-xl bg-[#c92a37] text-white text-xs font-extrabold shadow">確定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 雲端連線設定彈窗 -->
+<div id="cloud-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#164432] to-[#0b241a] border border-[#f4d58a] p-5 shadow-2xl modal-pop">
+    <div class="flex items-center justify-between mb-2">
+      <h3 class="text-base font-black text-[#f4d58a]">☁️ 多機雲端連線設定</h3>
+      <button type="button" id="close-cloud-btn" class="w-8 h-8 rounded-xl bg-white/10 text-[#fff8e9] font-bold">✕</button>
+    </div>
+    <p class="text-xs text-[#d4e6dc] leading-relaxed mb-3">
+      貼上你的 <strong>Firebase Realtime Database</strong> 網址，設定完成後點「🔗 複製玩家三合一連結」傳到群組，三大遊戲都會即時同步！
+    </p>
+    <label for="rtdb-url-input" class="block text-xs font-extrabold text-[#f4d58a] mb-1.5">Firebase Database 網址</label>
+    <input type="url" id="rtdb-url-input" placeholder="https://xxx-default-rtdb.firebaseio.com" class="w-full rounded-xl bg-[#fff8e9] text-[#09271f] font-bold text-xs px-3 py-2.5 outline-none mb-3">
+    <div class="space-y-2">
+      <button type="button" id="save-rtdb-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#f7dc8e] to-[#e5be67] text-[#2b1f08] font-black text-xs shadow">
+        ✅ 測試並啟用多機雲端連線
+      </button>
+      <button type="button" id="use-local-btn" class="w-full py-2.5 rounded-xl bg-white/10 text-[#fff8e9] font-bold text-xs">
+        📱 改用本機測試模式
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 浮動提示 Toast -->
+<div id="toast" class="fixed left-1/2 bottom-6 -translate-x-1/2 z-[100] px-4 py-2.5 rounded-full bg-[#09271f]/95 border border-[#f4d58a] text-[#fae4a7] text-xs font-extrabold shadow-xl opacity-0 pointer-events-none transition-all duration-200 whitespace-nowrap"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  const GIFT_ICONS = ['🎄', '🎁', '🦌', '❄️', '🔔', '⭐', '🍬', '🧦', '⛄', '🎅', '🕯️', '🧣', '🍪', '🎀', '✨'];
+  const MIN_SLOTS = 2, MAX_SLOTS = 15, MAX_REUPLOADS = 3, LOCK_TTL_MS = 600000;
+  const TRIO_DB_KEY = 'xmas_trio_rtdb_endpoint', TRIO_TOKEN_KEY = 'xmas_trio_device_token', TRIO_RTDB_ROOT = 'xmas_trio_hubs';
+
+  const MISSIONS = [
+    "讓一個人主動跟你擊掌", "讓別人主動叫你的名字", "讓一個人稱讚你的穿搭", "讓別人主動問你拿到什麼禮物", "讓一個人跟你合照",
+    "讓別人主動跟你說謝謝", "自然地讓別人說出「真的假的」", "讓一個人主動提到聖誕節", "讓別人跟著你一起笑", "讓一個人主動推薦餐廳",
+    "偷偷整理衣服三次", "喝水三次，但不能連續", "找機會換一次座位", "跟三個不同的人對到眼", "自然地說出同一個人的名字三次",
+    "讓別人主動幫你拿東西", "讓一個人主動坐到你旁邊", "讓別人主動問你的意見", "讓某個人主動跟你猜拳", "讓主持人主動跟你互動一次",
+    "讓一個人主動跟你碰杯", "讓別人主動問你現在幾點", "讓一個人主動分享零食", "讓別人主動幫你拍照", "讓一個人說出「好可愛」",
+    "讓別人主動跟你聊最近的生活", "讓某個人主動問你在看什麼", "讓別人主動說出「我不知道」", "讓主持人主動叫你的名字", "讓一個人主動跟你說聖誕快樂"
+  ];
+
+  const CARD_CATALOG = {
+    open_now: {
+      type: 'open_now', name: '現場拆禮物卡', icon: '🎁', defaultCount: 2,
+      desc: '指定一名玩家（包含自己），必須立刻在現場打開目前手中的禮物給大家看。\n擲骰決定：1～2 自己、3～6 指定\n（拆開後仍可被後續功能卡交換）',
+      artSvg: `<svg viewBox="0 0 160 120" width="112" height="84" style="display:block;margin:0 auto"><rect x="44" y="54" width="72" height="48" rx="6" fill="#f7f9fc" stroke="#d8b25c" stroke-width="2"/><rect x="73" y="54" width="14" height="48" fill="#c92a37"/><path d="M38 42L116 32 120 45 42 55Z" fill="#fff" stroke="#d8b25c" stroke-width="2"/><path d="M72 37L84 35 86 49 74 51Z" fill="#c92a37"/><path d="M77 36C62 18 48 30 68 38ZM79 36C92 16 108 26 88 37Z" fill="#d83b49"/></svg>`
+    },
+    robber: {
+      type: 'robber', name: '強盜卡', icon: '🥷', defaultCount: 2,
+      desc: '直接指定一名玩家，無條件奪取他手中的禮物，並把你原本的禮物塞給他。\n（若對方無抵擋卡則必須服從）',
+      artSvg: `<svg viewBox="0 0 160 120" width="112" height="84" style="display:block;margin:0 auto"><circle cx="80" cy="60" r="44" fill="#1e467a" opacity=".45"/><path d="M56 102L60 72 48 64 56 48 74 44 86 54 94 74 88 102Z" fill="#081324"/><circle cx="71" cy="36" r="11" fill="#081324"/><path d="M60 30Q72 12 88 26L82 32 60 31Z" fill="#c92a37"/><circle cx="89" cy="26" r="4" fill="#fff"/><rect x="59" y="29" width="24" height="4.5" rx="2" fill="#fff"/><path d="M84 44C104 38 120 56 112 78 104 92 86 86 84 70Z" fill="#0b1a30" stroke="#d8b25c" stroke-width="1.5"/></svg>`
+    },
+    fate_dice: {
+      type: 'fate_dice', name: '命運骰子卡', icon: '🎲', defaultCount: 2,
+      desc: '擲骰決定：\n1～2 自己選擇\n3～4 保留禮物\n5～6 骰子選擇',
+      artSvg: `<svg viewBox="0 0 160 120" width="112" height="84" style="display:block;margin:0 auto"><g transform="rotate(-14 62 62)"><rect x="38" y="38" width="46" height="46" rx="9" fill="#c92a37" stroke="#f9e5a8" stroke-width="2"/><circle cx="50" cy="50" r="3.5" fill="#f9e5a8"/><circle cx="72" cy="50" r="3.5" fill="#f9e5a8"/><circle cx="61" cy="61" r="3.5" fill="#f9e5a8"/><circle cx="50" cy="72" r="3.5" fill="#f9e5a8"/><circle cx="72" cy="72" r="3.5" fill="#f9e5a8"/></g><g transform="rotate(14 102 58)"><rect x="78" y="34" width="46" height="46" rx="9" fill="#e5be67" stroke="#fff" stroke-width="2"/><circle cx="91" cy="47" r="3.5" fill="#8c1923"/><circle cx="111" cy="47" r="3.5" fill="#8c1923"/><circle cx="91" cy="67" r="3.5" fill="#8c1923"/><circle cx="111" cy="67" r="3.5" fill="#8c1923"/></g></svg>`
+    },
+    reverse: {
+      type: 'reverse', name: '反轉卡', icon: '🔄', defaultCount: 2,
+      desc: '當別人對你發動交換或搶奪效果時打出，將效果反彈回對方身上。',
+      artSvg: `<svg viewBox="0 0 160 120" width="112" height="84" style="display:block;margin:0 auto"><circle cx="80" cy="60" r="36" fill="none" stroke="#d8b25c" stroke-width="3" stroke-dasharray="8 5"/><path d="M52 54A28 28 0 0 1 106 46" fill="none" stroke="#f9e5a8" stroke-width="7" stroke-linecap="round"/><polygon points="112,52 108,34 94,46" fill="#f9e5a8"/><path d="M108 66A28 28 0 0 1 54 74" fill="none" stroke="#d8b25c" stroke-width="7" stroke-linecap="round"/><polygon points="48,68 52,86 66,74" fill="#d8b25c"/></svg>`
+    },
+    absolute_defense: {
+      type: 'absolute_defense', name: '絕對防禦卡', icon: '⛓️', defaultCount: 1,
+      desc: '指定手上禮物，直到遊戲結束前，這份禮物都不能被交換、搶走或移動。',
+      artSvg: `<svg viewBox="0 0 160 120" width="112" height="84" style="display:block;margin:0 auto"><path d="M80 18L114 32V62C114 84 98 98 80 106 62 98 46 84 46 62V32Z" fill="#d9e6f2" stroke="#f9e5a8" stroke-width="4"/><path d="M80 26L106 37V61C106 79 94 90 80 97 66 90 54 79 54 61V37Z" fill="#9fb8d1"/><path d="M36 42L124 82M124 42L36 82" stroke="#f9e5a8" stroke-width="5" stroke-dasharray="7 4" stroke-linecap="round"/><circle cx="80" cy="62" r="10" fill="#d8b25c" stroke="#fff" stroke-width="2"/></svg>`
+    },
+    block: {
+      type: 'block', name: '抵擋卡', icon: '🛡️', defaultCount: 2,
+      desc: '當有人對你發動「交換卡」、「強盜卡」或指定你交換時，打出此卡可無效化該次行動。',
+      artSvg: `<svg viewBox="0 0 160 120" width="112" height="84" style="display:block;margin:0 auto"><path d="M80 18L114 32V62C114 84 98 98 80 106 62 98 46 84 46 62V32Z" fill="#bdd3e8" stroke="#fff" stroke-width="3.5"/><path d="M80 38V84M60 50L100 72M100 50L60 72" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><circle cx="80" cy="61" r="6" fill="#1e467a" stroke="#fff" stroke-width="2"/></svg>`
+    },
+    swap: {
+      type: 'swap', name: '交換卡', icon: '🔁', defaultCount: 2,
+      desc: '指定場上任意一位玩家，強制與他交換手中的禮物。',
+      artSvg: `<svg viewBox="0 0 160 120" width="112" height="84" style="display:block;margin:0 auto"><path d="M46 56A34 34 0 0 1 112 48" fill="none" stroke="#e6eef7" stroke-width="6" stroke-linecap="round"/><polygon points="118,54 114,36 100,48" fill="#e6eef7"/><path d="M114 64A34 34 0 0 1 48 72" fill="none" stroke="#e6eef7" stroke-width="6" stroke-linecap="round"/><polygon points="42,66 46,84 60,72" fill="#e6eef7"/><rect x="64" y="48" width="32" height="26" rx="4" fill="#fff" stroke="#d8b25c" stroke-width="1.5"/><rect x="77" y="48" width="6" height="26" fill="#c92a37"/><rect x="64" y="58" width="32" height="6" fill="#c92a37"/></svg>`
+    },
+    king: {
+      type: 'king', name: '國王卡', icon: '👑', defaultCount: 1,
+      desc: '擁有最高權限，可直接指定場上任意兩份禮物交換，或指定自己禮物不能被交換、搶走或移動。\n（不可被一般抵擋卡阻擋）',
+      artSvg: `<svg viewBox="0 0 160 120" width="112" height="84" style="display:block;margin:0 auto"><path d="M56 54C60 24 94 16 108 36L98 54Z" fill="#c92a37"/><circle cx="110" cy="36" r="6" fill="#fff"/><path d="M44 54L54 88H106L116 54 96 68 80 46 64 68Z" fill="#f4cf6e" stroke="#fff6d1" stroke-width="2" stroke-linejoin="round"/><rect x="52" y="84" width="56" height="10" rx="4" fill="#d8b25c" stroke="#fff6d1" stroke-width="1.5"/><circle cx="80" cy="72" r="5" fill="#2e86de" stroke="#fff" stroke-width="1.5"/><circle cx="64" cy="76" r="3.5" fill="#c92a37"/><circle cx="96" cy="76" r="3.5" fill="#c92a37"/></svg>`
+    }
+  };
+  const CARD_ORDER = ['open_now', 'robber', 'fate_dice', 'reverse', 'absolute_defense', 'block', 'swap', 'king'];
+
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get: (k, d = '') => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+    del: (k) => { try { localStorage.removeItem(k); } catch {} },
+    json: (k, d) => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : d; } catch { return d; } }
+  };
+
+  const DEVICE_TOKEN = (() => {
+    let tk = store.get(TRIO_TOKEN_KEY);
+    if (!tk) {
+      tk = 'ttk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+      store.set(TRIO_TOKEN_KEY, tk);
+    }
+    return tk;
+  })();
+
+  let currentRoom = 'XMAS2026', connectionMode = 'local', rtdbBaseUrl = '', pollTimer = null;
+  let maxSlots = 8, roomGiftsMap = {}, roomGiftLocksMap = {}, giftResetVersion = 0;
+  let activeModalSlot = null, isModalShielded = false, isGiverRevealed = false, hostDiceRolling = false, lastRolledSlot = null;
+
+  let hostOwnBoxOpen = false, hostGiftStatus = 'idle', hostGiftResetVer = 0, hostGiftReuploadCount = 0;
+  let isHostGiftReuploading = false, hostOwnSlot = null, hostCompressedPhoto = '', isHostOwnRolling = false, isHostOwnUploading = false;
+
+  let missionClaimsMap = {}, missionHoldsMap = {}, assignedHostSupervisor = null, missionRoundEpoch = 0;
+  let hostPhase = 'ready', hostMissionIdx = null, hostRegisteredName = '', isEditingHostGlobalName = false;
+  let hostCardShielded = false, listAllShielded = true, isPickingSupervisor = false, isClaimingHost = false, isSubmittingHost = false;
+
+  let deckCardsMap = {}, cardPlayersMap = {}, cardRoundEpoch = 0, customCounts = {};
+  CARD_ORDER.forEach((t) => { customCounts[t] = CARD_CATALOG[t].defaultCount; });
+  let isCardDrawLocked = true; // 預設禁止抽取，預防玩家提前偷抽
+
+  let hostCardStatus = 'idle', hostTripleSlotIds = [], hostOwnedCardType = null, hostOwnedSlotId = null;
+  let hostCardTicketEpoch = 0, isHostCardShielded = false, isHostDrawingCard = false;
+
+  let dressThemeName = '紅綠聖誕主題穿搭', dressRecordsMap = {};
+  let soundEnabled = true, bgmTrack = 0, bgmTimer = null, bgmStep = 0, audioCtx = null, confirmCallback = null, toastTimer = null;
+
+  /* 音效與 12 首聖誕鈴鐺曲庫 */
+  function ensureAudio() {
+    try {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    } catch {}
+  }
+
+  function playTone(freq, delay, duration, type = 'sine', vol = 0.08) {
+    if (!soundEnabled || !audioCtx || !freq) return;
+    try {
+      const now = audioCtx.currentTime + (delay || 0);
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + duration + 0.02);
+    } catch {}
+  }
+
+  const playTap = () => { ensureAudio(); playTone(720, 0, 0.055, 'triangle', 0.06); };
+  const playDiceTick = (s) => { ensureAudio(); playTone(520 + (s % 5) * 75, 0, 0.05, 'triangle', 0.07); };
+  const playPrivacySwoosh = () => { ensureAudio(); playTone(360, 0, 0.12, 'sine', 0.07); playTone(260, 0.06, 0.15, 'sine', 0.06); };
+  const playSparkle = () => { ensureAudio(); [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, i * 0.06, 0.35, 'sine', 0.09)); };
+  const playCheckSound = (ok) => { ensureAudio(); ok ? (playTone(587.33, 0, 0.12, 'sine', 0.1), playTone(880, 0.08, 0.24, 'sine', 0.11)) : playTone(440, 0, 0.12, 'triangle', 0.07); };
+  const playErrorSound = () => { ensureAudio(); playTone(220, 0, 0.11, 'sawtooth', 0.07); playTone(185, 0.11, 0.14, 'sawtooth', 0.07); };
+
+  const N = {
+    R: 0, C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, FS3: 185, G3: 196, A3: 220, B3: 246.94,
+    C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, FS4: 369.99, G4: 392, A4: 440, B4: 493.88,
+    C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, FS5: 739.99, G5: 783.99, A5: 880, B5: 987.77, C6: 1046.5
+  };
+
+  let sleighNoiseBuf = null;
+  function playBellChime(freq, dur, bassFreq, withSleigh) {
+    if (!soundEnabled || !audioCtx) return;
+    try {
+      const now = audioCtx.currentTime;
+      if (freq > 0) {
+        const ring = Math.min(1.15, Math.max(0.28, dur * 1.35));
+        [[freq, 'sine', 0.075, ring], [freq * 2, 'sine', 0.028, ring * 0.55], [freq * 3, 'triangle', 0.014, 0.14]].forEach(([f, t, v, d]) => {
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = t; o.frequency.setValueAtTime(f, now);
+          g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(v, now + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+          o.connect(g); g.connect(audioCtx.destination); o.start(now); o.stop(now + d + 0.02);
+        });
+      }
+      if (bassFreq > 0) {
+        const bd = Math.min(1.2, Math.max(0.32, dur * 1.4));
+        const bo = audioCtx.createOscillator(), bg = audioCtx.createGain();
+        bo.type = 'sine'; bo.frequency.setValueAtTime(bassFreq, now);
+        bg.gain.setValueAtTime(0.0001, now); bg.gain.linearRampToValueAtTime(0.032, now + 0.012); bg.gain.exponentialRampToValueAtTime(0.0001, now + bd);
+        bo.connect(bg); bg.connect(audioCtx.destination); bo.start(now); bo.stop(now + bd + 0.02);
+      }
+      if (withSleigh) {
+        if (!sleighNoiseBuf) {
+          const len = Math.floor(audioCtx.sampleRate * 0.055);
+          sleighNoiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const ch = sleighNoiseBuf.getChannelData(0);
+          for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+        }
+        const src = audioCtx.createBufferSource(), flt = audioCtx.createBiquadFilter(), ng = audioCtx.createGain();
+        src.buffer = sleighNoiseBuf; flt.type = 'bandpass'; flt.frequency.setValueAtTime(7200, now); flt.Q.setValueAtTime(4.2, now);
+        ng.gain.setValueAtTime(0.02, now); ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+        src.connect(flt); flt.connect(ng); ng.connect(audioCtx.destination); src.start(now); src.stop(now + 0.06);
+      }
+    } catch {}
+  }
+
+  const BGM_PLAYLIST = [
+    { label: '🔔 Last Xmas', toast: '🔔 鈴鐺配樂 (1/12)：Last Christmas', stepMs: 138, notes: [[N.FS5,6,N.D3,1],[N.FS5,2,0,0],[N.E5,4,N.A3,1],[N.A4,4,0,1],[N.FS5,2,N.D3,1],[N.FS5,2,0,0],[N.G5,2,0,1],[N.FS5,2,0,0],[N.E5,6,N.A3,1],[N.R,2,0,0],[N.E5,2,N.B3,1],[N.FS5,2,0,0],[N.G5,2,0,1],[N.FS5,2,0,0],[N.E5,4,N.FS3,1],[N.D5,4,0,1],[N.E5,2,N.B3,1],[N.FS5,2,0,0],[N.E5,4,0,1],[N.D5,6,N.FS3,1],[N.R,2,0,0],[N.G5,6,N.E3,1],[N.G5,2,0,0],[N.FS5,4,N.B3,1],[N.B4,4,0,1],[N.G5,2,N.E3,1],[N.G5,2,0,0],[N.A5,2,0,1],[N.G5,2,0,0],[N.FS5,6,N.B3,1],[N.R,2,0,0],[N.FS5,2,N.A3,1],[N.G5,2,0,0],[N.A5,2,0,1],[N.G5,2,0,0],[N.FS5,4,N.E3,1],[N.E5,4,0,1],[N.D5,4,N.A3,1],[N.E5,4,0,1],[N.D5,6,N.A3,1],[N.R,2,0,0]] },
+    { label: '🦌 Rudolph', toast: '🦌 鈴鐺配樂 (2/12)：Rudolph the Red-Nosed Reindeer', stepMs: 225, notes: [[N.G4,1,N.C3,1],[N.A4,1,0,0],[N.G4,1,N.G3,1],[N.E4,1,0,0],[N.C5,2,N.C3,1],[N.A4,1,0,0],[N.G4,3,N.G3,1],[N.R,1,0,0],[N.G4,1,N.C3,1],[N.A4,1,0,0],[N.G4,1,N.G3,1],[N.A4,1,0,0],[N.G4,1,N.C3,1],[N.C5,1,0,0],[N.B4,3,N.G3,1],[N.R,1,0,0],[N.F4,1,N.G3,1],[N.G4,1,0,0],[N.F4,1,N.D3,1],[N.D4,1,0,0],[N.B4,2,N.G3,1],[N.A4,1,0,0],[N.G4,3,N.D3,1],[N.R,1,0,0],[N.G4,1,N.G3,1],[N.A4,1,0,0],[N.G4,1,N.D3,1],[N.A4,1,0,0],[N.G4,1,N.G3,1],[N.D5,1,0,0],[N.C5,3,N.C3,1],[N.R,2,0,0]] },
+    { label: '🔔 Jingle Bells', toast: '🔔 鈴鐺配樂 (3/12)：Jingle Bells 鈴兒響叮噹', stepMs: 195, notes: [[N.E5,1,N.C3,1],[N.E5,1,0,1],[N.E5,2,N.G3,1],[N.E5,1,N.C3,1],[N.E5,1,0,1],[N.E5,2,N.G3,1],[N.E5,1,N.C3,1],[N.G5,1,0,0],[N.C5,1.5,N.E3,1],[N.D5,0.5,0,0],[N.E5,3,N.C3,1],[N.R,1,0,0],[N.F5,1,N.F3,1],[N.F5,1,0,1],[N.F5,1.5,N.C3,1],[N.F5,0.5,0,0],[N.F5,1,N.C3,1],[N.E5,1,0,0],[N.E5,1,N.G3,1],[N.E5,0.5,0,1],[N.E5,0.5,0,0],[N.E5,1,N.D3,1],[N.D5,1,0,0],[N.D5,1,N.G3,1],[N.E5,1,0,0],[N.D5,2,N.G3,1],[N.G5,2,N.G3,1]] },
+    { label: '🎄 Wish Xmas', toast: '🎄 鈴鐺配樂 (4/12)：We Wish You a Merry Christmas', stepMs: 220, notes: [[N.D4,1,N.G3,1],[N.G4,1,N.G3,1],[N.G4,0.5,0,0],[N.A4,0.5,0,0],[N.G4,0.5,0,0],[N.FS4,0.5,0,0],[N.E4,1,N.C3,1],[N.E4,1,0,0],[N.E4,1,N.C3,1],[N.A4,1,N.A3,1],[N.A4,0.5,0,0],[N.B4,0.5,0,0],[N.A4,0.5,0,0],[N.G4,0.5,0,0],[N.FS4,1,N.D3,1],[N.D4,1,0,0],[N.D4,1,N.D3,1],[N.B4,1,N.G3,1],[N.B4,0.5,0,0],[N.C5,0.5,0,0],[N.B4,0.5,0,0],[N.A4,0.5,0,0],[N.G4,1,N.E3,1],[N.E4,1,0,0],[N.D4,0.5,N.C3,1],[N.D4,0.5,0,0],[N.E4,1,N.C3,1],[N.A4,1,N.D3,1],[N.FS4,1,N.D3,1],[N.G4,2,N.G3,1],[N.R,1,0,0]] },
+    { label: '❄️ Let It Snow', toast: '❄️ 鈴鐺配樂 (5/12)：Let It Snow! Let It Snow!', stepMs: 215, notes: [[N.G4,0.5,N.C3,1],[N.G4,0.5,0,0],[N.G5,1,N.C3,1],[N.G5,0.5,0,0],[N.F5,1,N.G3,1],[N.E5,1,0,0],[N.D5,1,N.C3,1],[N.C5,1,0,0],[N.G4,2,N.G3,1],[N.R,0.5,0,0],[N.G4,0.5,N.G3,1],[N.G4,0.5,0,0],[N.D5,1.5,N.G3,1],[N.C5,0.5,0,0],[N.D5,1.5,N.D3,1],[N.C5,0.5,0,0],[N.B4,1,N.G3,1],[N.G4,2.5,N.C3,1],[N.R,0.5,0,0],[N.E5,1,N.F3,1],[N.F5,0.5,0,0],[N.G5,1.5,N.F3,1],[N.G5,0.5,0,0],[N.F5,1,N.C3,1],[N.E5,1,0,0],[N.D5,1.5,N.G3,1],[N.C5,1.5,N.C3,1],[N.R,1,0,0]] },
+    { label: '🎅 Santa Claus', toast: '🎅 鈴鐺配樂 (6/12)：Santa Claus Is Coming to Town', stepMs: 205, notes: [[N.G4,0.5,N.C3,1],[N.E4,0.5,0,0],[N.F4,0.5,0,0],[N.G4,1,N.C3,1],[N.G4,1,0,0],[N.G4,0.5,N.E3,1],[N.A4,0.5,0,0],[N.B4,1,N.E3,1],[N.C5,1,0,0],[N.C5,1.5,N.F3,1],[N.R,0.5,0,0],[N.E4,0.5,N.F3,1],[N.F4,0.5,0,0],[N.G4,1,N.C3,1],[N.G4,1,0,0],[N.G4,0.5,N.A3,1],[N.A4,0.5,0,0],[N.G4,1,N.D3,1],[N.F4,1,0,0],[N.F4,1.5,N.G3,1],[N.R,0.5,0,0],[N.E4,1,N.C3,1],[N.G4,1,0,0],[N.D4,1,N.G3,1],[N.E4,1,0,0],[N.C4,2,N.C3,1],[N.R,1.5,0,0]] },
+    { label: '🌟 Silent Night', toast: '🌟 鈴鐺配樂 (7/12)：Silent Night 平安夜', stepMs: 280, notes: [[N.G4,1.5,N.C3,0],[N.A4,0.5,0,0],[N.G4,1,N.G3,0],[N.E4,3,N.C3,1],[N.G4,1.5,N.C3,0],[N.A4,0.5,0,0],[N.G4,1,N.G3,0],[N.E4,3,N.C3,1],[N.D5,2,N.G3,0],[N.D5,1,N.D3,0],[N.B4,3,N.G3,1],[N.C5,2,N.C3,0],[N.C5,1,N.G3,0],[N.G4,3,N.C3,1],[N.A4,2,N.F3,0],[N.A4,1,N.C3,0],[N.C5,1.5,N.F3,1],[N.B4,0.5,0,0],[N.A4,1,N.C3,0],[N.G4,1.5,N.C3,0],[N.A4,0.5,0,0],[N.G4,1,N.G3,0],[N.E4,3,N.C3,1],[N.D5,2,N.G3,0],[N.D5,1,N.D3,0],[N.F5,1.5,N.G3,1],[N.D5,0.5,0,0],[N.B4,1,N.D3,0],[N.C5,3,N.C3,1],[N.E5,3,N.G3,0],[N.C5,1.5,N.C3,1],[N.G4,0.5,0,0],[N.E4,1,N.G3,0],[N.G4,1.5,N.G3,0],[N.F4,0.5,0,0],[N.D4,1,N.D3,0],[N.C4,3.5,N.C3,1],[N.R,1,0,0]] },
+    { label: '🎶 Deck Halls', toast: '🎶 鈴鐺配樂 (8/12)：Deck the Halls 裝飾大廳', stepMs: 195, notes: [[N.G5,1.5,N.C3,1],[N.F5,0.5,0,0],[N.E5,1,N.G3,1],[N.D5,1,0,0],[N.C5,1,N.C3,1],[N.D5,1,0,0],[N.E5,1,N.E3,1],[N.C5,1,0,0],[N.D5,0.5,N.F3,1],[N.E5,0.5,0,0],[N.F5,0.5,0,0],[N.D5,0.5,0,0],[N.E5,1.5,N.C3,1],[N.D5,0.5,0,0],[N.C5,1,N.G3,1],[N.B4,1,0,0],[N.C5,2,N.C3,1],[N.D5,1.5,N.G3,1],[N.E5,0.5,0,0],[N.F5,1,N.D3,1],[N.D5,1,0,0],[N.E5,1.5,N.C3,1],[N.F5,0.5,0,0],[N.G5,1,N.G3,1],[N.D5,1,0,0],[N.E5,0.5,N.A3,1],[N.FS5,0.5,0,0],[N.G5,1,N.D3,1],[N.A5,0.5,0,0],[N.B5,0.5,0,0],[N.C6,1,N.G3,1],[N.B4,1,0,0],[N.A4,1,N.D3,1],[N.G4,2,N.G3,1],[N.R,1,0,0]] },
+    { label: '⛄ Frosty', toast: '⛄ 鈴鐺配樂 (9/12)：Frosty the Snowman 雪人弗羅斯蒂', stepMs: 210, notes: [[N.G4,2,N.C3,1],[N.E4,1.5,N.G3,0],[N.F4,0.5,0,0],[N.G4,1,N.C3,1],[N.C5,2,N.E3,0],[N.B4,0.5,N.F3,1],[N.C5,0.5,0,0],[N.D5,1,N.F3,0],[N.C5,1,N.C3,1],[N.B4,1,0,0],[N.A4,1,N.G3,0],[N.G4,2.5,N.C3,1],[N.R,0.5,0,0],[N.B4,0.5,N.F3,1],[N.C5,0.5,0,0],[N.D5,1,N.F3,0],[N.C5,1,N.C3,1],[N.B4,1,0,0],[N.A4,0.5,N.A3,0],[N.A4,0.5,0,0],[N.G4,1,N.D3,1],[N.C5,1,0,0],[N.E4,1,N.G3,0],[N.G4,0.5,0,0],[N.A4,0.5,0,0],[N.G4,1,N.C3,1],[N.F4,1,0,0],[N.E4,1,N.G3,0],[N.D4,1,0,0],[N.C4,2.5,N.C3,1],[N.R,1,0,0]] },
+    { label: '🔔 Silver Bells', toast: '🔔 鈴鐺配樂 (10/12)：Silver Bells 銀鈴', stepMs: 245, notes: [[N.E5,1,N.C3,1],[N.D5,1,N.G3,0],[N.C5,1,N.E3,0],[N.A4,3,N.F3,1],[N.F5,1,N.F3,1],[N.E5,1,N.C3,0],[N.D5,1,N.A3,0],[N.B4,3,N.G3,1],[N.G5,1,N.G3,1],[N.F5,1,N.D3,0],[N.E5,1,N.B3,0],[N.D5,1,N.C3,1],[N.C5,1,0,0],[N.A4,1,0,0],[N.G4,3,N.C3,1],[N.E5,2,N.G3,1],[N.D5,1,0,0],[N.C5,3,N.C3,1],[N.R,1,0,0]] },
+    { label: '👼 Joy World', toast: '👼 鈴鐺配樂 (11/12)：Joy to the World 普世歡騰', stepMs: 215, notes: [[N.C5,2,N.C3,1],[N.B4,1.5,N.G3,0],[N.A4,0.5,0,0],[N.G4,3,N.C3,1],[N.F4,1,N.F3,0],[N.E4,2,N.C3,1],[N.D4,2,N.G3,0],[N.C4,3,N.C3,1],[N.G4,1,N.G3,0],[N.A4,3,N.F3,1],[N.A4,1,0,0],[N.B4,3,N.G3,1],[N.B4,1,0,0],[N.C5,3.5,N.C3,1],[N.R,0.5,0,0],[N.C5,1,N.C3,1],[N.C5,1,0,0],[N.B4,1,N.G3,0],[N.A4,1,0,0],[N.G4,1,N.C3,1],[N.G4,1.5,0,0],[N.F4,0.5,0,0],[N.E4,1,N.C3,0],[N.C5,1,N.C3,1],[N.C5,1,0,0],[N.B4,1,N.G3,0],[N.A4,1,0,0],[N.G4,1,N.C3,1],[N.G4,1.5,0,0],[N.F4,0.5,0,0],[N.E4,2,N.C3,1],[N.E4,1,N.C3,1],[N.E4,1,0,0],[N.E4,1,N.C3,0],[N.E4,0.5,0,0],[N.F4,0.5,0,0],[N.G4,3,N.C3,1],[N.F4,0.5,N.G3,0],[N.E4,0.5,0,0],[N.D4,1,N.G3,1],[N.D4,1,0,0],[N.D4,1,N.G3,0],[N.D4,0.5,0,0],[N.E4,0.5,0,0],[N.F4,3,N.G3,1],[N.E4,0.5,N.C3,0],[N.D4,0.5,0,0],[N.C4,1,N.C3,1],[N.C5,2,N.E3,0],[N.A4,1,N.F3,1],[N.G4,1.5,N.C3,0],[N.F4,0.5,0,0],[N.E4,1,N.G3,1],[N.F4,1,0,0],[N.E4,2,N.C3,1],[N.D4,2,N.G3,0],[N.C4,3.5,N.C3,1],[N.R,1,0,0]] },
+    { label: '🥁 Drummer Boy', toast: '🥁 鈴鐺配樂 (12/12)：Little Drummer Boy 小鼓手男孩', stepMs: 235, notes: [[N.C4,2,N.C3,1],[N.D4,1,N.G3,0],[N.E4,2,N.C3,1],[N.E4,1,0,0],[N.E4,1,N.C3,1],[N.E4,1,0,0],[N.F4,0.5,N.F3,1],[N.E4,0.5,0,0],[N.F4,1,N.F3,0],[N.E4,3,N.C3,1],[N.R,1,0,0],[N.C4,1,N.C3,1],[N.C4,1,0,0],[N.D4,1,N.G3,0],[N.E4,1,N.C3,1],[N.E4,1,0,0],[N.E4,1,N.C3,1],[N.E4,1,0,0],[N.F4,0.5,N.F3,1],[N.E4,0.5,0,0],[N.F4,1,N.F3,0],[N.E4,3,N.C3,1],[N.R,1,0,0],[N.D4,1,N.G3,1],[N.E4,1,0,0],[N.F4,1,N.D3,0],[N.G4,1,N.G3,1],[N.G4,1,0,0],[N.G4,1,N.G3,1],[N.A4,1,0,0],[N.G4,0.5,N.C3,1],[N.F4,0.5,0,0],[N.E4,1,N.C3,0],[N.D4,3,N.G3,1],[N.R,1,0,0],[N.F4,0.5,N.F3,1],[N.E4,0.5,0,0],[N.D4,1,N.G3,0],[N.C4,3.5,N.C3,1],[N.R,1,0,0]] }
+  ];
+
+  function scheduleNextBgm() {
+    if (!bgmTrack) return;
+    const song = BGM_PLAYLIST[bgmTrack - 1], item = song.notes[bgmStep++ % song.notes.length], ms = item[1] * song.stepMs;
+    if (audioCtx) playBellChime(item[0], ms / 1000, item[2] || 0, !!item[3]);
+    bgmTimer = setTimeout(scheduleNextBgm, ms);
+  }
+
+  function cycleBgm() {
+    ensureAudio();
+    bgmTrack = (bgmTrack + 1) % (BGM_PLAYLIST.length + 1);
+    clearTimeout(bgmTimer); bgmStep = 0;
+    const btn = $('bgm-btn');
+    if (bgmTrack > 0) {
+      const song = BGM_PLAYLIST[bgmTrack - 1];
+      btn.textContent = song.label; btn.classList.add('bg-[#b52d3a]', 'text-white');
+      scheduleNextBgm(); showToast(song.toast);
+    } else {
+      btn.textContent = '🎵 配樂 關'; btn.classList.remove('bg-[#b52d3a]', 'text-white');
+      showToast('🔇 背景配樂已關閉');
+    }
+  }
+
+  /* 共用工具與資料庫連線 */
+  function showToast(msg) {
+    const el = $('toast'); el.textContent = msg;
+    el.classList.replace('opacity-0', 'opacity-100');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.replace('opacity-100', 'opacity-0'), 2500);
+  }
+
+  const sanitizeRoom = (s) => String(s || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'XMAS2026';
+  const normalizePlayerKey = (n) => String(n || '').trim().toLowerCase().replace(/[.#$\[\]\/]/g, '_');
+  const escapeHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const formatTime = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const shuffleArr = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+  const cleanMap = (obj) => { const o = {}; if (obj && typeof obj === 'object') Object.keys(obj).forEach((k) => { if (obj[k] != null) o[k] = obj[k]; }); return o; };
+  const localHubKey = () => `xmas_trio_hub_${currentRoom}`;
+  const hubUrl = (sub) => `${rtdbBaseUrl}/${TRIO_RTDB_ROOT}/${encodeURIComponent(currentRoom)}${sub ? '/' + sub : ''}.json`;
+
+  function openConfirm(icon, title, desc, okText, onOk) {
+    $('confirm-icon').textContent = icon || '🎁'; $('confirm-title').textContent = title;
+    $('confirm-desc').textContent = desc; $('confirm-ok').textContent = okText || '確定';
+    confirmCallback = onOk;
+    $('confirm-modal').classList.replace('hidden', 'flex');
+  }
+  const closeConfirm = () => { $('confirm-modal').classList.replace('flex', 'hidden'); confirmCallback = null; };
+
+  function updateSyncBadge(mode) {
+    const badge = $('sync-badge'), guide = $('cloud-guide-bar');
+    if (mode === 'rtdb') {
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>☁️ 雲端同步中';
+      badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 active:scale-95 transition';
+      guide.classList.add('hidden');
+    } else {
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>📱 本機模式';
+      badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-200 border border-amber-400/40 active:scale-95 transition';
+      guide.classList.remove('hidden');
+    }
+  }
+
+  const getSortedClaims = () => Object.values(missionClaimsMap).filter((x) => x && typeof x === 'object').sort((a, b) => Number(a.claimedAt || 0) - Number(b.claimedAt || 0));
+  const getHostClaim = () => getSortedClaims().find((r) => r.isHost) || null;
+
+  function buildShuffledAnonymousDeck(countsObj) {
+    const pool = [];
+    CARD_ORDER.forEach((t) => { const cnt = Math.max(0, Math.min(20, Number(countsObj[t] || 0))); for (let i = 0; i < cnt; i++) pool.push(t); });
+    shuffleArr(pool);
+    const map = {};
+    pool.forEach((t, idx) => { const id = 'c_' + (idx + 1); map[id] = { slotId: id, type: t, status: 'available', holderToken: '', heldAt: 0, ownerName: '' }; });
+    return map;
+  }
+
+  function copyTextSafe(text, msg) {
+    const fb = () => {
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); playTap(); showToast(msg); } catch { showToast('⚠️ 複製失敗，請手動選取'); }
+      document.body.removeChild(ta);
+    };
+    navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(text).then(() => { playTap(); showToast(msg); }).catch(fb) : fb();
+  }
+
+  async function rtdbReq(sub, method, body, extraHeaders = {}) {
+    if (connectionMode !== 'rtdb' || !rtdbBaseUrl) return null;
+    try {
+      const opts = { method, headers: { 'Content-Type': 'application/json', ...extraHeaders } };
+      if (body !== undefined) opts.body = JSON.stringify(body);
+      return await fetch(hubUrl(sub), opts);
+    } catch { return null; }
+  }
+
+  function applyHubSnapshot(data) {
+    const s = data && typeof data === 'object' ? data : {};
+    const incSlots = Number(s.maxSlots);
+    if (incSlots >= MIN_SLOTS && incSlots <= MAX_SLOTS) maxSlots = incSlots;
+    const incGiftReset = Number(s.giftResetVersion || 0);
+    if (incGiftReset > giftResetVersion) giftResetVersion = incGiftReset;
+    roomGiftsMap = cleanMap(s.gifts);
+    roomGiftLocksMap = cleanMap(s.giftLocks);
+
+    if ((incGiftReset > 0 && incGiftReset > hostGiftResetVer) || (hostGiftStatus === 'uploaded' && !Object.keys(roomGiftsMap).length)) {
+      resetHostOwnGiftTicket(Math.max(incGiftReset, giftResetVersion));
+    } else if (hostGiftStatus === 'idle' && incGiftReset > hostGiftResetVer) hostGiftResetVer = incGiftReset;
+
+    missionClaimsMap = cleanMap(s.missionClaims);
+    missionHoldsMap = cleanMap(s.missionHolds);
+    assignedHostSupervisor = s.hostSupervisor && typeof s.hostSupervisor === 'object' ? s.hostSupervisor : null;
+    const incEpoch = Number(s.missionRoundEpoch || 0);
+    if (incEpoch > missionRoundEpoch) missionRoundEpoch = incEpoch;
+
+    const existingHost = getHostClaim();
+    if (existingHost) {
+      hostPhase = 'locked'; hostMissionIdx = existingHost.missionIdx;
+      if (!hostRegisteredName) { hostRegisteredName = existingHost.name; saveGlobalHostName(hostRegisteredName); }
+    } else if (hostPhase === 'locked') { hostPhase = 'ready'; hostMissionIdx = null; }
+
+    if (s.cardDeck && Object.keys(s.cardDeck).length) deckCardsMap = cleanMap(s.cardDeck);
+    else if (!Object.keys(deckCardsMap).length) deckCardsMap = buildShuffledAnonymousDeck(customCounts);
+    if (s.cardDeckCounts) CARD_ORDER.forEach((t) => { if (typeof s.cardDeckCounts[t] === 'number') customCounts[t] = s.cardDeckCounts[t]; });
+    cardPlayersMap = cleanMap(s.cardPlayers);
+    isCardDrawLocked = s.cardDrawLocked !== undefined ? Boolean(s.cardDrawLocked) : true;
+
+    const incCardEpoch = Number(s.cardRoundEpoch || 0);
+    if (incCardEpoch > cardRoundEpoch) cardRoundEpoch = incCardEpoch;
+    const hasDrawn = Object.values(deckCardsMap).some((c) => c && c.status !== 'available');
+    if ((incCardEpoch > 0 && incCardEpoch > hostCardTicketEpoch) || (hostCardStatus !== 'idle' && !Object.keys(cardPlayersMap).length && !hasDrawn)) {
+      resetHostCardTicket(Math.max(incCardEpoch, cardRoundEpoch));
+    } else if (hostCardStatus === 'idle' && incCardEpoch > hostCardTicketEpoch) {
+      hostCardTicketEpoch = incCardEpoch; saveHostCardTicket();
+    }
+
+    if (typeof s.dressTheme === 'string' && s.dressTheme.trim()) dressThemeName = s.dressTheme.trim();
+    dressRecordsMap = cleanMap(s.dressRecords);
+    syncDressRosterFromAll(false);
+    renderAll();
+  }
+
+  function addOrMergeDressPerson(rawName) {
+    const clean = String(rawName || '').trim(), key = normalizePlayerKey(clean); if (!key) return false;
+    if (!dressRecordsMap[key]) { dressRecordsMap[key] = { name: clean, status: 'pending', updatedAt: Date.now() }; return true; }
+    dressRecordsMap[key].name = clean; return false;
+  }
+  function syncDressRosterFromAll(persistNow) {
+    let added = 0;
+    const names = [
+      hostRegisteredName,
+      ...getSortedClaims().map((c) => c?.name),
+      ...Object.values(cardPlayersMap).map((p) => p?.name),
+      ...Object.values(roomGiftsMap).map((g) => g?.giver)
+    ];
+    names.forEach((n) => { if (n && addOrMergeDressPerson(n)) added++; });
+    if (added > 0 && persistNow) persistDressData();
+    return added;
+  }
+
+  function renderDressPanel() {
+    $('dress-theme-input').value = dressThemeName;
+    const entries = Object.entries(dressRecordsMap)
+      .map(([key, val]) => ({ key, ...val }))
+      .sort((a, b) => Number(a.updatedAt || 0) - Number(b.updatedAt || 0));
+
+    const total = entries.length;
+    const passCount = entries.filter((e) => e.status === 'pass').length;
+    const rate = total === 0 ? 0 : Math.round((passCount / total) * 100);
+
+    $('tab-dress-badge').textContent = `${passCount}/${total}`;
+    $('dress-stat-total').textContent = total;
+    $('dress-stat-pass').textContent = passCount;
+    $('dress-stat-rate').textContent = `${rate}%`;
+
+    const listEl = $('dress-roster-list');
+    if (total === 0) {
+      listEl.innerHTML = '<div class="text-center py-6 text-xs text-[#c6dad0]">目前尚無參加者名單，可點上方「📥 匯入全場玩家名單」或手動新增 👗</div>';
+      return;
+    }
+
+    listEl.innerHTML = entries.map((item, idx) => {
+      const isPass = item.status === 'pass';
+      const isFail = item.status === 'fail';
+      return `
+        <div class="rounded-xl p-2.5 flex items-center justify-between gap-2 border ${
+          isPass ? 'bg-emerald-950/60 border-emerald-400/50' : (isFail ? 'bg-rose-950/50 border-rose-400/45' : 'bg-[#fff8e9]/10 border-[#f4d58a]/25')
+        }">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#f4d58a]/25 text-[#fae4a7]">#${idx + 1}</span>
+            <span class="text-xs sm:text-sm font-black text-white truncate">${escapeHtml(item.name)}</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-dress-set="${escapeHtml(item.key)}" data-dress-val="pass" class="px-2.5 py-1.5 rounded-lg text-[11px] font-black transition active:scale-95 ${
+              isPass ? 'bg-[#1e8253] text-white shadow' : 'bg-white/10 text-[#d4e6dc] border border-white/20'
+            }">✅ 符合</button>
+            <button type="button" data-dress-set="${escapeHtml(item.key)}" data-dress-val="fail" class="px-2.5 py-1.5 rounded-lg text-[11px] font-black transition active:scale-95 ${
+              isFail ? 'bg-[#b52d3a] text-white shadow' : 'bg-white/10 text-[#d4e6dc] border border-white/20'
+            }">❌ 未符</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function persistDressData() {
+    saveLocalHub(false);
+    await rtdbReq('', 'PATCH', { dressTheme: dressThemeName, dressRecords: dressRecordsMap, updatedAt: Date.now() });
+  }
+
+  $('sync-dress-roster-btn').addEventListener('click', async () => {
+    playTap();
+    const added = syncDressRosterFromAll(true);
+    renderDressPanel();
+    added ? (playSparkle(), showToast(`📥 已從全場遊戲同步匯入 ${added} 位參加者！`)) : showToast('💡 目前所有已登記人員都已同步在服裝統計名單中囉');
+  });
+
+  $('save-dress-theme-btn').addEventListener('click', async () => {
+    const val = $('dress-theme-input').value.trim();
+    if (!val) return showToast('⚠️ 請輸入服裝主題名稱');
+    dressThemeName = val;
+    playTap();
+    await persistDressData();
+    showToast(`👗 已設定服裝主題：「${dressThemeName}」`);
+  });
+
+  $('add-dress-person-btn').addEventListener('click', async () => {
+    const inp = $('add-dress-name-input'), val = inp.value.trim();
+    if (!val) return showToast('⚠️ 請輸入參加者名字');
+    inp.value = '';
+    addOrMergeDressPerson(val);
+    playTap();
+    renderDressPanel();
+    await persistDressData();
+    showToast(`➕ 已將「${val}」加入服裝統計名單`);
+  });
+
+  $('add-dress-name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('add-dress-person-btn').click(); } });
+
+  $('dress-roster-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-dress-set]');
+    if (!btn) return;
+    const key = btn.dataset.dressSet, val = btn.dataset.dressVal;
+    const rec = dressRecordsMap[key];
+    if (!rec) return;
+    rec.status = rec.status === val ? 'pending' : val;
+    rec.updatedAt = Date.now();
+    playCheckSound(rec.status === 'pass');
+    renderDressPanel();
+    await persistDressData();
+  });
+
+  $('copy-dress-stats-btn').addEventListener('click', () => {
+    const entries = Object.values(dressRecordsMap);
+    const total = entries.length;
+    const passCount = entries.filter((e) => e.status === 'pass').length;
+    const rate = total === 0 ? 0 : Math.round((passCount / total) * 100);
+
+    let text = `👗 聖誕派對服裝主題統計（主題：${dressThemeName}）👗\n`;
+    text += `📊 統計人數：${total} 人｜✅ 符合主題：${passCount} 人｜合格率：${rate}%\n`;
+    text += `────────────────────\n`;
+    entries.forEach((r, i) => {
+      const icon = r.status === 'pass' ? '✅' : (r.status === 'fail' ? '❌' : '⬜');
+      text += `${i + 1}. ${icon} ${r.name}\n`;
+    });
+    copyTextSafe(text, '📋 已複製服裝統計結果！');
+  });
+
+  $('reset-dress-btn').addEventListener('click', () => {
+    openConfirm('👗', '重設所有人的服裝判定？', '將把目前名單內所有人的符合／未符合標記恢復為「待判定」。', '確定重設', async () => {
+      Object.values(dressRecordsMap).forEach((r) => { if (r) r.status = 'pending'; });
+      renderDressPanel();
+      await persistDressData();
+      showToast('🔄 已重設所有人的服裝判定狀態');
+    });
+  });
+
+  /* =========================================
+     全域主持人名字登記與四大遊戲核心互動
+     ========================================= */
+  const globalHostNameKey = () => `xmas_trio_host_name_${currentRoom}_${DEVICE_TOKEN}`;
+  function loadGlobalHostName() {
+    hostRegisteredName = store.get(globalHostNameKey()).trim();
+    $('global-host-name-input').value = hostRegisteredName;
+    isEditingHostGlobalName = false;
+  }
+  function saveGlobalHostName(name) {
+    hostRegisteredName = String(name || '').trim();
+    if (hostRegisteredName) store.set(globalHostNameKey(), hostRegisteredName);
+  }
+  function renderGlobalHostNameUI() {
+    const showBadge = Boolean(hostRegisteredName && !isEditingHostGlobalName);
+    $('global-host-name-form').classList.toggle('hidden', showBadge);
+    $('global-host-name-badge').classList.toggle('hidden', !showBadge);
+    $('host-gift-auto-giver').textContent = hostRegisteredName || '主持人';
+    if (showBadge) $('global-host-name-text').textContent = hostRegisteredName;
+  }
+
+  $('save-global-host-name-btn').addEventListener('click', async () => {
+    const val = $('global-host-name-input').value.trim() || '主持人';
+    saveGlobalHostName(val);
+    isEditingHostGlobalName = false;
+    const hc = getHostClaim();
+    if (hc) {
+      hc.name = hostRegisteredName;
+      saveLocalHub(false);
+      await rtdbReq(`missionClaims/${hc.missionIdx}/name`, 'PUT', hostRegisteredName);
+    }
+    if (hostGiftStatus === 'uploaded' && hostOwnSlot && roomGiftsMap[hostOwnSlot]) {
+      roomGiftsMap[hostOwnSlot].giver = hostRegisteredName;
+      saveLocalHub(false);
+      await rtdbReq('gifts', 'PUT', roomGiftsMap);
+    }
+    syncDressRosterFromAll(true);
+    playSparkle();
+    renderAll();
+    showToast(`👑 已登記主持人「${hostRegisteredName}」！全場遊戲與服裝名單已同步`);
+  });
+
+  $('global-host-name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('save-global-host-name-btn').click(); } });
+  $('edit-global-host-name-btn').addEventListener('click', () => {
+    isEditingHostGlobalName = true;
+    $('global-host-name-input').value = hostRegisteredName;
+    playTap();
+    renderGlobalHostNameUI();
+    $('global-host-name-input').focus();
+  });
+
+  /* 四大分頁切換 */
+  const HOST_TABS = ['gifts', 'missions', 'cards', 'dress'];
+  function setHostTab(tab) {
+    const activeCls = 'py-2 px-1 rounded-xl text-[11px] font-black bg-gradient-to-r from-[#f7dc8e] to-[#e5be67] text-[#2b1f08] shadow transition';
+    const idleCls = 'py-2 px-1 rounded-xl text-[11px] font-extrabold text-[#c6dad0] hover:text-white transition';
+    HOST_TABS.forEach((t) => {
+      const on = t === tab;
+      $(`panel-${t}`).classList.toggle('hidden', !on);
+      const btn = $(`tab-${t}-btn`);
+      btn.setAttribute('aria-selected', String(on));
+      btn.className = on ? activeCls : idleCls;
+    });
+  }
+  HOST_TABS.forEach((t) => $(`tab-${t}-btn`).addEventListener('click', () => { playTap(); setHostTab(t); }));
+
+  /* 禮物開箱與人數控制 */
+  function renderHostGrid() {
+    let html = '', uploaded = 0, viewed = 0;
+    for (let i = 1; i <= maxSlots; i++) {
+      const gift = roomGiftsMap[i], icon = GIFT_ICONS[(i - 1) % GIFT_ICONS.length];
+      if (gift) {
+        uploaded++; if (gift.viewed) viewed++;
+        html += `<button type="button" data-open-slot="${i}" class="relative rounded-2xl p-3.5 text-center border-2 transition active:scale-95 ${gift.viewed ? 'bg-emerald-950/65 border-emerald-400/55 shadow-md' : 'bg-gradient-to-b from-[#b52d3a] to-[#7c1822] border-[#f4d58a] shadow-lg'}"><div class="text-3xl mb-1">${gift.viewed ? '✅' : icon}</div><div class="text-base font-black text-[#fff8e9]">${i} 號禮物</div><div class="text-[11px] font-bold mt-1 ${gift.viewed ? 'text-emerald-300' : 'text-[#f4d58a]'}">${gift.viewed ? '已查看（再看一次）' : '🎁 點擊秘密開箱'}</div></button>`;
+      } else {
+        html += `<div class="rounded-2xl p-3.5 text-center border-2 border-dashed border-[#f4d58a]/25 bg-[#09271f]/45 opacity-70"><div class="text-2xl mb-1 opacity-50">${icon}</div><div class="text-sm font-black text-[#c6dad0]">${i} 號</div><div class="text-[10px] font-bold text-[#c6dad0]/75 mt-1">等待上傳…</div></div>`;
+      }
+    }
+    $('host-gift-grid').innerHTML = html;
+    $('uploaded-count').textContent = uploaded; $('total-slots-text').textContent = maxSlots; $('viewed-count').textContent = viewed;
+    $('tab-gift-badge').textContent = `${uploaded}/${maxSlots}`; $('host-slot-val').textContent = `${maxSlots} 人`;
+    $('dice-sync-hint').textContent = `🎲 玩家骰子自動對應：1–${maxSlots} 號`;
+    $('host-dice-btn').textContent = `🎲 抽號 (1–${maxSlots})`; $('host-dice-title').textContent = `🎲 幸運抽號骰（1–${maxSlots}）`;
+    $('slot-minus').disabled = maxSlots <= MIN_SLOTS; $('slot-plus').disabled = maxSlots >= MAX_SLOTS;
+    document.querySelectorAll('.preset-slot-btn').forEach((btn) => {
+      const on = Number(btn.dataset.presetSlots) === maxSlots;
+      btn.className = on
+        ? 'preset-slot-btn py-1.5 rounded-xl text-[11px] font-black border border-white bg-[#f4d58a] text-[#2b1f08] shadow active:scale-95 transition'
+        : 'preset-slot-btn py-1.5 rounded-xl text-[11px] font-extrabold border border-[#f4d58a]/30 bg-white/5 text-[#d4e6dc] active:scale-95 transition';
+    });
+  }
+
+  async function updatePlayerCount(n) {
+    const next = Math.min(MAX_SLOTS, Math.max(MIN_SLOTS, n));
+    if (next === maxSlots) return;
+    maxSlots = next; playTap(); renderAll(); saveLocalHub(false);
+    await rtdbReq('maxSlots', 'PUT', maxSlots);
+    showToast(`👥 已設定為 ${maxSlots} 人，骰子範圍自動切換為 1–${maxSlots}！`);
+  }
+  $('slot-minus').addEventListener('click', () => updatePlayerCount(maxSlots - 1));
+  $('slot-plus').addEventListener('click', () => updatePlayerCount(maxSlots + 1));
+  document.querySelectorAll('.preset-slot-btn').forEach((b) => b.addEventListener('click', () => updatePlayerCount(Number(b.dataset.presetSlots))));
+
+  /* 主持人自己抽號與上傳禮物 */
+  const hostOwnGiftTicketKey = () => `xmas_party_gift_ticket_${currentRoom}_${DEVICE_TOKEN}`;
+  function saveHostOwnGiftTicket(status, slot, resetVer, nextRe) {
+    hostGiftStatus = status; hostOwnSlot = slot || null;
+    hostGiftResetVer = typeof resetVer === 'number' ? resetVer : giftResetVersion;
+    if (typeof nextRe === 'number') hostGiftReuploadCount = nextRe;
+    store.set(hostOwnGiftTicketKey(), JSON.stringify({ status: hostGiftStatus, slot: hostOwnSlot, resetVersion: hostGiftResetVer, reuploadCount: hostGiftReuploadCount }));
+  }
+  function loadHostOwnGiftTicket() {
+    const p = store.json(hostOwnGiftTicketKey(), {});
+    hostGiftResetVer = Number(p.resetVersion || 0);
+    hostGiftReuploadCount = Math.min(MAX_REUPLOADS, Math.max(0, Number(p.reuploadCount || 0)));
+    isHostGiftReuploading = false;
+    if ((p.status === 'rolled' || p.status === 'uploaded') && Number(p.slot) >= 1) { hostGiftStatus = p.status; hostOwnSlot = Number(p.slot); }
+    else { hostGiftStatus = 'idle'; hostOwnSlot = null; }
+  }
+  function resetHostOwnGiftTicket(nextVer) {
+    giftResetVersion = nextVer; isHostGiftReuploading = false; saveHostOwnGiftTicket('idle', null, nextVer, 0);
+    hostCompressedPhoto = ''; $('host-gift-name-input').value = ''; $('host-photo-input').value = ''; $('host-preview-img').src = '';
+    $('host-upload-placeholder').classList.remove('hidden'); $('host-preview-wrap').classList.add('hidden');
+  }
+
+  const isGiftSlotLockedByOther = (s) => { const l = roomGiftLocksMap[s]; return l && l.clientId && l.clientId !== DEVICE_TOKEN && (Date.now() - Number(l.ts || 0)) < LOCK_TTL_MS; };
+  const getShuffledAvailableGiftSlots = (ignore) => shuffleArr(Array.from({ length: maxSlots }, (_, i) => i + 1).filter((i) => !roomGiftsMap[i] && (ignore || !isGiftSlotLockedByOther(i))));
+
+  async function tryAcquireHostGiftLock(slot) {
+    const payload = { clientId: DEVICE_TOKEN, ts: Date.now() };
+    if (connectionMode !== 'rtdb' || !rtdbBaseUrl) { roomGiftLocksMap[slot] = payload; saveLocalHub(false); return true; }
+    const chk = await rtdbReq(`gifts/${slot}`, 'GET');
+    if (chk && chk.ok && await chk.json()) return false;
+    const res = await rtdbReq(`giftLocks/${slot}`, 'PUT', payload, { 'If-Match': 'null_etag' });
+    if (res && res.ok) { roomGiftLocksMap[slot] = payload; return true; }
+    return false;
+  }
+
+  function renderHostOwnGiftSection() {
+    $('host-own-gift-body').classList.toggle('hidden', !hostOwnBoxOpen);
+    $('toggle-host-gift-box-btn').textContent = hostGiftStatus === 'uploaded' && hostOwnSlot
+      ? (hostOwnBoxOpen ? `▲ 收合（已傳 ${hostOwnSlot} 號）` : `✅ 已上傳 ${hostOwnSlot} 號`)
+      : (hostOwnBoxOpen ? '▲ 收合上傳區' : '🎁 展開擲骰上傳');
+    $('host-own-dice-title').textContent = `1️⃣ 擲 1–${maxSlots} 幸運骰抽出你的禮物編號`;
+
+    const doneBan = $('host-gift-done-banner'), diceWrap = $('host-own-dice-wrap'), formWrap = $('host-own-form-wrap'), cancelBtn = $('host-cancel-reupload-btn'), pill = $('host-own-slot-pill'), subBtn = $('host-submit-gift-btn');
+    if (hostGiftStatus === 'uploaded' && hostOwnSlot) {
+      const icon = GIFT_ICONS[(hostOwnSlot - 1) % GIFT_ICONS.length], rem = Math.max(0, MAX_REUPLOADS - hostGiftReuploadCount);
+      if (isHostGiftReuploading) {
+        doneBan.classList.add('hidden'); diceWrap.classList.add('hidden'); formWrap.classList.remove('hidden'); cancelBtn.classList.remove('hidden');
+        pill.textContent = `重傳號碼：${hostOwnSlot} 號 ${icon}（剩 ${rem} 次）`;
+        if (!isHostOwnUploading) subBtn.textContent = `🔄 覆蓋並重新上傳「${hostOwnSlot} 號」禮物！`;
+        return;
+      }
+      $('host-result-emoji').textContent = icon; $('host-result-badge').textContent = `${hostOwnSlot} 號`;
+      diceWrap.classList.add('hidden'); formWrap.classList.add('hidden'); cancelBtn.classList.add('hidden'); doneBan.classList.remove('hidden');
+      const reBtn = $('host-reupload-btn'); reBtn.disabled = !rem;
+      reBtn.textContent = rem ? `🔄 傳錯了？重新上傳（剩餘 ${rem} 次）` : `🔒 已達重傳上限（${MAX_REUPLOADS} / ${MAX_REUPLOADS} 次）`;
+      return;
+    }
+
+    doneBan.classList.add('hidden'); cancelBtn.classList.add('hidden'); diceWrap.classList.remove('hidden'); formWrap.classList.remove('hidden');
+    const die = $('host-own-die'), rollBtn = $('host-own-roll-btn');
+    if (hostGiftStatus === 'rolled' && hostOwnSlot) {
+      const icon = GIFT_ICONS[(hostOwnSlot - 1) % GIFT_ICONS.length];
+      $('host-own-die-emoji').textContent = icon; $('host-own-die-num').textContent = hostOwnSlot; die.classList.add('locked');
+      $('host-own-dice-status').textContent = `🔒 已鎖定主持人專屬號碼【${hostOwnSlot} 號】${icon}`;
+      rollBtn.disabled = true; rollBtn.textContent = `🔒 已抽出 ${hostOwnSlot} 號`;
+      pill.textContent = `專屬號碼：${hostOwnSlot} 號 ${icon}`;
+      if (!isHostOwnUploading) subBtn.textContent = `🎁 秘密封存並上傳「${hostOwnSlot} 號」禮物！`;
+    } else {
+      die.classList.remove('locked');
+      if (!isHostOwnRolling) {
+        $('host-own-die-emoji').textContent = '🎄'; $('host-own-die-num').textContent = '?';
+        $('host-own-dice-status').textContent = '按下按鈕擲出主持人專屬編號！';
+        rollBtn.disabled = false; rollBtn.textContent = `🎲 擲出 1–${maxSlots} 幸運編號！`;
+      }
+      pill.textContent = '請先擲骰抽出編號';
+      if (!isHostOwnUploading) subBtn.textContent = '🎁 秘密封存並上傳主持人禮物！';
+    }
+  }
+
+  $('toggle-host-gift-box-btn').addEventListener('click', () => { hostOwnBoxOpen = !hostOwnBoxOpen; playTap(); renderHostOwnGiftSection(); });
+  function startHostOwnGiftRoll() {
+    if (hostGiftStatus !== 'idle' || isHostOwnRolling) return;
+    isHostOwnRolling = true; $('host-own-roll-btn').disabled = true; $('host-own-die').classList.add('dice-rolling');
+    let resObj = null;
+    (async () => {
+      connectionMode === 'rtdb' && rtdbBaseUrl ? await fetchRtdbHub() : loadLocalHub();
+      for (const s of getShuffledAvailableGiftSlots(false)) { if (await tryAcquireHostGiftLock(s)) return { status: 'ok', slot: s }; }
+      return { status: getShuffledAvailableGiftSlots(true).length === 0 ? 'all_full' : 'busy' };
+    })().then((r) => { resObj = r; }).catch(() => { resObj = { status: 'err' }; });
+
+    let ticks = 0;
+    const t = setInterval(() => {
+      const tmp = Math.floor(Math.random() * maxSlots) + 1;
+      $('host-own-die-num').textContent = tmp; $('host-own-die-emoji').textContent = GIFT_ICONS[(tmp - 1) % GIFT_ICONS.length];
+      playDiceTick(++ticks);
+      if (ticks >= 12 && resObj !== null) {
+        clearInterval(t); $('host-own-die').classList.remove('dice-rolling'); isHostOwnRolling = false;
+        if (resObj.status === 'ok') { saveHostOwnGiftTicket('rolled', resObj.slot, giftResetVersion, 0); playSparkle(); renderHostOwnGiftSection(); }
+        else { $('host-own-dice-status').textContent = resObj.status === 'all_full' ? '🎉 編號已全滿！' : '⏳ 請稍候再試！'; $('host-own-roll-btn').disabled = false; }
+      }
+    }, 60);
+  }
+  $('host-own-roll-btn').addEventListener('click', startHostOwnGiftRoll);
+  $('host-own-die').addEventListener('click', startHostOwnGiftRoll);
+
+  $('host-photo-input').addEventListener('change', (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxD = 720; let { width: w, height: h } = img;
+        if (w > maxD || h > maxD) { if (w >= h) { h = Math.round(h * maxD / w); w = maxD; } else { w = Math.round(w * maxD / h); h = maxD; } }
+        const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+        hostCompressedPhoto = c.toDataURL('image/jpeg', 0.72);
+        $('host-preview-img').src = hostCompressedPhoto;
+        $('host-compress-info').textContent = `✅ 照片已壓縮（約 ${Math.round(hostCompressedPhoto.length * 0.75 / 1024)} KB）`;
+        $('host-upload-placeholder').classList.add('hidden'); $('host-preview-wrap').classList.remove('hidden'); playTap();
+      };
+      img.src = ev.target.result;
+    };
+    r.readAsDataURL(f);
+  });
+
+  $('host-submit-gift-btn').addEventListener('click', async () => {
+    const canInit = hostGiftStatus === 'rolled' && hostOwnSlot;
+    const canRe = hostGiftStatus === 'uploaded' && isHostGiftReuploading && hostOwnSlot && hostGiftReuploadCount < MAX_REUPLOADS;
+    if ((!canInit && !canRe) || isHostOwnUploading) return;
+    if (!$('host-gift-name-input').value.trim()) return showToast('⚠️ 請填寫禮物名字！');
+    if (!hostCompressedPhoto) return showToast('📷 請先選擇禮物照片！');
+
+    isHostOwnUploading = true; $('host-submit-gift-btn').disabled = true;
+    const orig = hostOwnSlot, payload = { name: $('host-gift-name-input').value.trim(), giver: hostRegisteredName || '主持人', photo: hostCompressedPhoto, viewed: false, uploadedAt: Date.now(), clientId: DEVICE_TOKEN };
+    try {
+      roomGiftsMap[orig] = payload; delete roomGiftLocksMap[orig]; saveLocalHub(false);
+      await rtdbReq(`gifts/${orig}`, 'PUT', payload); await rtdbReq(`giftLocks/${orig}`, 'DELETE');
+      const nextCnt = canRe ? hostGiftReuploadCount + 1 : 0;
+      isHostGiftReuploading = false; saveHostOwnGiftTicket('uploaded', orig, giftResetVersion, nextCnt);
+      hostCompressedPhoto = ''; $('host-gift-name-input').value = ''; $('host-photo-input').value = ''; $('host-preview-img').src = '';
+      $('host-upload-placeholder').classList.remove('hidden'); $('host-preview-wrap').classList.add('hidden');
+      playSparkle(); renderAll(); showToast(`🎁 主持人禮物已秘密上傳至 ${orig} 號！`);
+    } finally { isHostOwnUploading = false; $('host-submit-gift-btn').disabled = false; renderHostOwnGiftSection(); }
+  });
+
+  $('host-reupload-btn').addEventListener('click', () => { if (hostGiftStatus === 'uploaded' && hostGiftReuploadCount < MAX_REUPLOADS) { isHostGiftReuploading = true; playTap(); renderHostOwnGiftSection(); } });
+  $('host-cancel-reupload-btn').addEventListener('click', () => { isHostGiftReuploading = false; playTap(); renderHostOwnGiftSection(); });
+
+  /* 開箱彈窗、抽號骰與管理按鈕 */
+  function updateModalShieldUI() {
+    const gift = roomGiftsMap[activeModalSlot];
+    $('modal-real-view').classList.toggle('hidden', isModalShielded);
+    $('modal-shield-view').classList.toggle('hidden', !isModalShielded);
+    $('modal-shield-view').classList.toggle('flex', isModalShielded);
+    $('modal-shield-btn').textContent = isModalShielded ? '👁️ 顯示內容' : '🙈 暫時遮蔽';
+    if (isModalShielded) isGiverRevealed = false;
+    $('modal-giver-text').textContent = isGiverRevealed && !isModalShielded && gift ? `🎅 ${gift.giver || '神秘聖誕老人'}` : '🔒 已隱藏';
+    $('reveal-giver-btn').textContent = isGiverRevealed && !isModalShielded ? '🙈 隱藏' : '✨ 揭曉';
+  }
+
+  async function openGiftReveal(slot) {
+    const gift = roomGiftsMap[slot]; if (!gift) return;
+    activeModalSlot = slot; isModalShielded = false; isGiverRevealed = false;
+    gift.viewed = true; renderHostGrid(); saveLocalHub(false); await rtdbReq(`gifts/${slot}/viewed`, 'PUT', true);
+    $('modal-slot-badge').textContent = `${slot} 號禮物 ${GIFT_ICONS[(slot - 1) % GIFT_ICONS.length]}`;
+    $('modal-photo').src = gift.photo || ''; $('modal-gift-name').textContent = gift.name || '未命名禮物';
+    updateModalShieldUI(); playSparkle(); $('reveal-modal').classList.replace('hidden', 'flex');
+  }
+
+  $('host-gift-grid').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-open-slot]'); if (!btn) return;
+    const slot = Number(btn.dataset.openSlot); playTap();
+    openConfirm('👀', `確定要查看「${slot} 號禮物」嗎？`, '請確認周圍沒有玩家在偷看螢幕。', '確認查看', () => openGiftReveal(slot));
+  });
+  $('modal-shield-btn').addEventListener('click', () => { isModalShielded = !isModalShielded; playPrivacySwoosh(); updateModalShieldUI(); });
+  $('modal-content-box').addEventListener('click', () => { isModalShielded = !isModalShielded; playPrivacySwoosh(); updateModalShieldUI(); });
+  $('reveal-giver-btn').addEventListener('click', () => { if (isModalShielded) return showToast('🙈 請先顯示內容再揭曉送禮人'); isGiverRevealed = !isGiverRevealed; playTap(); updateModalShieldUI(); });
+  $('close-reveal-btn').addEventListener('click', () => { $('reveal-modal').classList.replace('flex', 'hidden'); activeModalSlot = null; });
+
+  $('move-slot-btn').addEventListener('click', () => {
+    if (!activeModalSlot) return;
+    $('move-desc').textContent = `將「${activeModalSlot} 號」禮物移動或交換至其他編號（1–${maxSlots}）：`;
+    $('move-slot-grid').innerHTML = Array.from({ length: maxSlots }, (_, idx) => {
+      const i = idx + 1, cur = i === activeModalSlot, occ = Boolean(roomGiftsMap[i]);
+      return `<button type="button" data-move-to="${i}" ${cur ? 'disabled' : ''} class="py-2 rounded-xl text-xs font-black border ${cur ? 'bg-[#f4d58a] text-[#2b1f08] opacity-60' : (occ ? 'bg-[#b52d3a]/70 text-white' : 'bg-[#09271f] text-[#d4e6dc]')}">${i}${occ && !cur ? '⇄' : ''}</button>`;
+    }).join('');
+    $('move-modal').classList.replace('hidden', 'flex');
+  });
+  $('move-slot-grid').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-move-to]'); if (!btn || !activeModalSlot) return;
+    const target = Number(btn.dataset.moveTo), curG = roomGiftsMap[activeModalSlot], tgtG = roomGiftsMap[target];
+    if (tgtG) { roomGiftsMap[activeModalSlot] = tgtG; roomGiftsMap[target] = curG; } else { roomGiftsMap[target] = curG; delete roomGiftsMap[activeModalSlot]; }
+    $('move-modal').classList.replace('flex', 'hidden'); $('reveal-modal').classList.replace('flex', 'hidden'); activeModalSlot = null;
+    playTap(); renderHostGrid(); saveLocalHub(false); await rtdbReq('gifts', 'PUT', roomGiftsMap); showToast(`✏️ 已更新編號至 ${target} 號！`);
+  });
+  $('move-cancel-btn').addEventListener('click', () => $('move-modal').classList.replace('flex', 'hidden'));
+
+  $('delete-gift-btn').addEventListener('click', () => {
+    if (!activeModalSlot) return;
+    const s = activeModalSlot;
+    openConfirm('🗑️', `確定刪除「${s} 號禮物」？`, '刪除後該號碼會恢復為空位。', '確定刪除', async () => {
+      delete roomGiftsMap[s]; if (hostOwnSlot === s) resetHostOwnGiftTicket(giftResetVersion);
+      $('reveal-modal').classList.replace('flex', 'hidden'); activeModalSlot = null;
+      renderAll(); saveLocalHub(false); await rtdbReq('gifts', 'PUT', roomGiftsMap); showToast(`🗑️ 已刪除 ${s} 號禮物`);
+    });
+  });
+
+  $('host-dice-btn').addEventListener('click', () => {
+    playTap(); lastRolledSlot = null; $('host-die-emoji').textContent = '🎄'; $('host-die-num').textContent = '?';
+    $('host-die-msg').textContent = `目前共 ${maxSlots} 人，按下開始擲 1–${maxSlots} 骰！`;
+    $('open-rolled-gift-btn').classList.add('hidden'); $('host-dice-modal').classList.replace('hidden', 'flex');
+  });
+  $('close-host-dice-btn').addEventListener('click', () => $('host-dice-modal').classList.replace('flex', 'hidden'));
+  $('roll-host-dice-btn').addEventListener('click', () => {
+    if (hostDiceRolling) return;
+    hostDiceRolling = true; $('roll-host-dice-btn').disabled = true; $('open-rolled-gift-btn').classList.add('hidden'); $('host-die-box').classList.add('dice-rolling');
+    const pool = Array.from({ length: maxSlots }, (_, i) => i + 1).filter((i) => roomGiftsMap[i] && !roomGiftsMap[i].viewed);
+    let ticks = 0;
+    const t = setInterval(() => {
+      const tmp = Math.floor(Math.random() * maxSlots) + 1; $('host-die-num').textContent = tmp; $('host-die-emoji').textContent = GIFT_ICONS[(tmp - 1) % GIFT_ICONS.length]; playDiceTick(++ticks);
+      if (ticks >= 12) {
+        clearInterval(t); $('host-die-box').classList.remove('dice-rolling');
+        const fin = pool.length ? pool[Math.floor(Math.random() * pool.length)] : Math.floor(Math.random() * maxSlots) + 1;
+        lastRolledSlot = fin; $('host-die-num').textContent = fin; $('host-die-emoji').textContent = GIFT_ICONS[(fin - 1) % GIFT_ICONS.length]; playSparkle();
+        if (roomGiftsMap[fin]) { $('host-die-msg').textContent = `🎉 抽到【${fin} 號】！已收到禮物`; $('open-rolled-gift-btn').textContent = `🎁 直接查看 ${fin} 號禮物`; $('open-rolled-gift-btn').classList.remove('hidden'); }
+        else $('host-die-msg').textContent = `🎉 抽到【${fin} 號】（尚未上傳禮物）`;
+        hostDiceRolling = false; $('roll-host-dice-btn').disabled = false;
+      }
+    }, 60);
+  });
+  $('open-rolled-gift-btn').addEventListener('click', () => { if (lastRolledSlot && roomGiftsMap[lastRolledSlot]) { $('host-dice-modal').classList.replace('flex', 'hidden'); openGiftReveal(lastRolledSlot); } });
+
+  $('reset-viewed-btn').addEventListener('click', () => openConfirm('🔄', '重設所有「已查看」狀態？', '把所有禮物恢復成未開箱包裝。', '確定重設', async () => {
+    Object.values(roomGiftsMap).forEach((g) => { if (g) g.viewed = false; }); renderHostGrid(); saveLocalHub(false); await rtdbReq('gifts', 'PUT', roomGiftsMap); showToast('🔄 所有禮物已重新包裝！');
+  }));
+  $('clear-gifts-btn').addEventListener('click', () => openConfirm('🗑️', '確定清空本輪所有禮物？', '清空所有禮物與鎖定，讓大家重新擲骰。', '確定清空', async () => {
+    roomGiftsMap = {}; roomGiftLocksMap = {}; giftResetVersion = Date.now(); resetHostOwnGiftTicket(giftResetVersion);
+    renderAll(); saveLocalHub(true); await rtdbReq('', 'PATCH', { gifts: {}, giftLocks: {}, giftResetVersion, updatedAt: Date.now() }); showToast('🗑️ 本輪禮物已清空！');
+  }));
+
+  /* =========================================
+     秘密任務總控
+     ========================================= */
+  const isMissionHeldByOther = (i) => { const h = missionHoldsMap[i]; return h && h.token && h.token !== DEVICE_TOKEN && (Date.now() - Number(h.ts || 0)) < LOCK_TTL_MS; };
+  const getFreeMissionIndices = (ignore) => shuffleArr(Array.from({ length: MISSIONS.length }, (_, i) => i).filter((i) => !missionClaimsMap[i] && (ignore || !isMissionHeldByOther(i))));
+
+  function renderHostOwnCard() {
+    const rem = Math.max(0, MISSIONS.length - Object.keys(missionClaimsMap).length);
+    $('remain-count').textContent = rem;
+    const card = $('host-mission-card'), btn = $('host-draw-btn');
+    if (hostPhase === 'drawn' && typeof hostMissionIdx === 'number') {
+      btn.disabled = isSubmittingHost; btn.textContent = isSubmittingHost ? '⏳ 正在登記…' : `🔒 確認登記主持人任務（${hostRegisteredName || '主持人'}）`;
+      card.innerHTML = hostCardShielded ? `<div class="text-2xl">🙈</div><div class="font-black text-sm mt-1">主持人任務遮蔽中（點擊顯示）</div>` : `<div class="text-[11px] font-extrabold text-[#b52d3a]">🎯 主持人的秘密任務</div><p class="text-lg font-black leading-snug mt-1">${escapeHtml(MISSIONS[hostMissionIdx])}</p><div class="text-[10px] text-[#5b7066] mt-1">👁️ 點擊可暫時遮蔽</div>`;
+    } else if (hostPhase === 'locked' && typeof hostMissionIdx === 'number') {
+      btn.disabled = true; btn.textContent = `✅ 主持人「${hostRegisteredName || '主持人'}」已登記任務`;
+      const hc = getHostClaim(), tag = hc?.completed ? '✅ 監督人已判定達成' : '⏳ 任務進行中';
+      card.innerHTML = hostCardShielded ? `<div class="text-2xl">🔒👑</div><div class="font-black text-sm mt-1">${escapeHtml(hostRegisteredName || '主持人')} 的秘密任務已遮蔽</div><div class="text-[10px] text-[#5b7066] mt-1">👆 點擊查看｜${tag}</div>` : `<div class="text-[11px] font-extrabold text-[#b52d3a]">👑 ${escapeHtml(hostRegisteredName || '主持人')} 的秘密任務（${tag}）</div><p class="text-lg font-black leading-snug mt-1">${escapeHtml(MISSIONS[hostMissionIdx])}</p><div class="text-[10px] text-[#5b7066] mt-1">🙈 點擊卡片可遮蔽</div>`;
+    } else {
+      btn.disabled = isClaimingHost || !rem; btn.textContent = isClaimingHost ? '⏳ 抽卡中…' : (!rem ? '🎄 任務已全數抽完' : '🎲 抽取主持人自己的秘密任務');
+      card.innerHTML = `<div class="text-2xl">👑🎁</div><div class="text-sm font-black mt-1">主持人尚未抽取秘密任務</div><div class="text-[11px] text-[#5b7066] mt-1">抽完後可隨機指定一位玩家監督你是否達成</div>`;
+    }
+    if (!isPickingSupervisor) {
+      $('sup-current-name').textContent = assignedHostSupervisor?.name ? `${assignedHostSupervisor.name} ✅` : '尚未抽選';
+      $('pick-sup-btn').textContent = assignedHostSupervisor?.name ? '🎲 重新隨機選一位玩家監督我' : '🎲 隨機選一位玩家看我有沒有達成';
+    }
+  }
+
+  function renderAllPlayersList() {
+    const list = getSortedClaims(), total = list.length, done = list.filter((r) => r.completed).length, rate = total ? Math.round((done / total) * 100) : 0;
+    $('tab-mission-badge').textContent = total; $('stat-total').textContent = total; $('stat-done').textContent = done; $('stat-rate').textContent = `${rate}%`;
+    $('toggle-list-shield-btn').textContent = listAllShielded ? '👁️ 顯示全部任務' : '🙈 遮蔽全部任務';
+
+    if (!total) { $('host-list').innerHTML = '<div class="text-center py-6 text-xs text-[#c6dad0]">目前還沒有人抽秘密任務喔 🎄</div>'; return; }
+    if (listAllShielded) {
+      $('host-list').innerHTML = `<div class="text-center py-6 px-3 rounded-2xl bg-[#fff8e9]/5 border border-dashed border-[#f4d58a]/30"><div class="text-3xl mb-1.5">🙈🎄</div><div class="font-black text-[#fae4a7] text-xs sm:text-sm">所有人任務明細已遮蔽防偷窺</div><div class="text-[11px] text-[#c6dad0] mt-1">點右上角「👁️ 顯示全部任務」查看</div></div>`;
+      return;
+    }
+    $('host-list').innerHTML = list.map((r, i) => {
+      const isSup = assignedHostSupervisor?.deviceToken === r.deviceToken, isH = Boolean(r.isHost);
+      const lbl = isH ? (r.completed ? '🔒 ✅ 監督人已確認' : '🔒 👀 由監督人判定') : (r.completed ? '✅ 已完成' : '⬜ 未完成');
+      return `<div class="rounded-2xl p-3 flex items-center justify-between gap-2.5 border ${r.completed ? 'bg-emerald-950/60 border-emerald-400/50' : 'bg-[#fff8e9]/10 border-[#f4d58a]/25'}"><div class="min-w-0 flex-1"><div class="flex items-center gap-1.5 flex-wrap mb-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#f4d58a]/25 text-[#fae4a7]">#${i + 1}</span>${isH ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#f4d58a] text-[#2b1f08]">👑 主持人</span>' : ''}${isSup ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#c92a37]/40 border border-rose-300/40 text-rose-100">👀 監督主持人中</span>' : ''}<span class="text-xs sm:text-sm font-black text-white">${escapeHtml(r.name)}</span><span class="text-[10px] text-[#c6dad0]/70 ml-auto">${escapeHtml(r.time)}</span></div><div class="text-xs sm:text-sm text-[#fff8e9] leading-snug">${escapeHtml(r.mission)}</div></div><button type="button" data-idx="${r.missionIdx}" ${isH ? 'data-host-locked="1"' : ''} class="done-toggle shrink-0 px-2.5 py-2 rounded-xl text-[11px] font-extrabold border ${isH ? 'bg-[#f4d58a]/15 border-[#f4d58a]/40 text-[#fae4a7] cursor-not-allowed' : (r.completed ? 'bg-[#1e8253] border-emerald-300 text-white' : 'bg-[#09271f] border-white/25 text-[#fff8e9]')}">${lbl}</button></div>`;
+    }).join('');
+  }
+
+  $('host-draw-btn').addEventListener('click', async () => {
+    if (hostPhase === 'ready' && !isClaimingHost) {
+      isClaimingHost = true; renderHostOwnCard();
+      try {
+        connectionMode === 'rtdb' && rtdbBaseUrl ? await fetchRtdbHub() : loadLocalHub();
+        const free = getFreeMissionIndices(false);
+        if (!free.length) { playErrorSound(); return showToast('🎄 目前沒有剩餘任務可抽！'); }
+        hostPhase = 'drawn'; hostMissionIdx = free[0]; hostCardShielded = false;
+        missionHoldsMap[hostMissionIdx] = { token: DEVICE_TOKEN, ts: Date.now() }; saveLocalHub(false);
+        await rtdbReq(`missionHolds/${hostMissionIdx}`, 'PUT', missionHoldsMap[hostMissionIdx]);
+        playSparkle(); renderAll();
+      } finally { isClaimingHost = false; renderHostOwnCard(); }
+    } else if (hostPhase === 'drawn' && typeof hostMissionIdx === 'number' && !isSubmittingHost) {
+      const hName = hostRegisteredName || '主持人'; isSubmittingHost = true; renderHostOwnCard();
+      const idx = hostMissionIdx, payload = { id: Date.now() + '_host', missionIdx: idx, name: hName, mission: MISSIONS[idx], time: formatTime(new Date()), claimedAt: Date.now(), completed: false, isHost: true, deviceToken: DEVICE_TOKEN };
+      try {
+        missionClaimsMap[idx] = payload; delete missionHoldsMap[idx]; hostPhase = 'locked'; hostRegisteredName = hName; saveLocalHub(false);
+        await rtdbReq(`missionClaims/${idx}`, 'PUT', payload); await rtdbReq(`missionHolds/${idx}`, 'DELETE');
+        playSparkle(); renderAll(); showToast(`👑 已登記主持人「${hName}」的秘密任務！`);
+      } finally { isSubmittingHost = false; renderAll(); }
+    }
+  });
+  $('host-mission-card').addEventListener('click', () => { if (hostPhase === 'drawn' || hostPhase === 'locked') { hostCardShielded = !hostCardShielded; playTap(); renderHostOwnCard(); } });
+  $('toggle-list-shield-btn').addEventListener('click', () => { listAllShielded = !listAllShielded; playTap(); renderAllPlayersList(); });
+
+  $('pick-sup-btn').addEventListener('click', async () => {
+    if (isPickingSupervisor) return;
+    if (!getHostClaim()) { playErrorSound(); return showToast('⚠️ 請先抽取並登記「主持人自己的秘密任務」喔！'); }
+    const players = getSortedClaims().filter((r) => !r.isHost && r.deviceToken);
+    if (!players.length) { playErrorSound(); return showToast('⏳ 目前還沒有其他玩家登記任務，等玩家抽完再抽選！'); }
+    isPickingSupervisor = true; $('pick-sup-btn').disabled = true;
+    let ticks = 0;
+    const t = setInterval(async () => {
+      const tmp = players[Math.floor(Math.random() * players.length)]; $('sup-current-name').textContent = `✨ ${tmp.name}…`; playDiceTick(++ticks);
+      if (ticks >= 12) {
+        clearInterval(t);
+        const chosen = players[Math.floor(Math.random() * players.length)];
+        assignedHostSupervisor = { deviceToken: chosen.deviceToken, name: chosen.name, assignedAt: Date.now() };
+        saveLocalHub(false); await rtdbReq('hostSupervisor', 'PUT', assignedHostSupervisor);
+        isPickingSupervisor = false; $('pick-sup-btn').disabled = false; playSparkle(); renderAll();
+        showToast(`👀 已隨機指定【${chosen.name}】！他的手機將自動收到你的任務`);
+      }
+    }, 65);
+  });
+
+  $('host-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('.done-toggle'); if (!btn) return;
+    const idx = Number(btn.dataset.idx), rec = missionClaimsMap[idx]; if (!rec) return;
+    if (rec.isHost || btn.dataset.hostLocked === '1') { playErrorSound(); return showToast('👀 主持人自己的任務需由監督玩家判定喔！'); }
+    rec.completed = !rec.completed; playCheckSound(rec.completed);
+    if (rec.completed) {
+      const pKey = normalizePlayerKey(rec.name);
+      if (pKey) {
+        cardPlayersMap[pKey] = { ...(cardPlayersMap[pKey] || {}), name: rec.name, vipGranted: true, status: cardPlayersMap[pKey]?.status || 'idle', cardType: cardPlayersMap[pKey]?.cardType || '', deviceToken: rec.deviceToken || '', updatedAt: Date.now() };
+        await rtdbReq(`cardPlayers/${encodeURIComponent(pKey)}`, 'PUT', cardPlayersMap[pKey]);
+      }
+    }
+    renderAll(); saveLocalHub(false); await rtdbReq(`missionClaims/${idx}/completed`, 'PUT', rec.completed);
+    if (rec.completed) showToast(`✅ 已標記「${rec.name}」達成任務，並自動授予聖誕命運 3 選 1 特權！`);
+  });
+
+  $('copy-stats-btn').addEventListener('click', () => {
+    const list = getSortedClaims(), total = list.length, done = list.filter((r) => r.completed).length;
+    let text = `🎄 聖誕秘密任務・統計結果（${done}/${total} 完成）🎄\n────────────────────\n`;
+    list.forEach((r, i) => { text += `${i + 1}. ${r.completed ? '✅' : '⬜'} ${r.name}${r.isHost ? ' [👑主持人]' : ''}：${r.mission}\n`; });
+    copyTextSafe(text, '📋 已複製任務統計結果！');
+  });
+
+  $('reset-missions-btn').addEventListener('click', () => openConfirm('🔄', '確定重新洗牌秘密任務？', '清空所有玩家與主持人的任務紀錄，並解鎖大家重新抽卡。', '確定洗牌', async () => {
+    missionClaimsMap = {}; missionHoldsMap = {}; assignedHostSupervisor = null; missionRoundEpoch = Date.now(); hostPhase = 'ready'; hostMissionIdx = null;
+    renderAll(); saveLocalHub(true); await rtdbReq('', 'PATCH', { missionClaims: {}, missionHolds: {}, hostSupervisor: null, missionRoundEpoch, updatedAt: Date.now() });
+    showToast('🔄 已重新洗牌秘密任務！');
+  }));
+
+  /* =========================================
+     機能卡牌總控與主持人自己抽卡
+     ========================================= */
+  const renderCardBackHtml = (compact, label, hi) => `<div class="royal-card ${compact ? 'p-1.5 rounded-2xl' : ''} ${hi ? 'ring-2 ring-[#f9e5a8] bg-[#f9e5a8]' : ''}"><div class="royal-card-inner card-back-face ${compact ? 'rounded-xl p-1.5' : 'p-4'} flex flex-col items-center justify-between text-center" style="aspect-ratio:2/3"><div class="w-full flex justify-between text-[9px] text-[#122d52] opacity-80"><span>🌿✨</span><span>✨🌿</span></div><div class="my-auto flex flex-col items-center"><svg viewBox="0 0 140 140" class="${compact ? 'w-12 h-12' : 'w-28 h-28'}"><circle cx="70" cy="70" r="54" fill="none" stroke="#d8b25c" stroke-width="2" stroke-dasharray="5 3"/><circle cx="70" cy="70" r="42" fill="none" stroke="#1e467a" stroke-width="10" stroke-dasharray="10 4"/><circle cx="70" cy="70" r="42" fill="none" stroke="#2d6a4f" stroke-width="6" stroke-dasharray="7 5"/></svg><div class="${compact ? 'text-[10px] mt-1' : 'text-sm mt-2'} font-black text-[#122d52]">${escapeHtml(label || '點擊翻牌')}</div></div><div class="w-full flex justify-between text-[9px] text-[#122d52] opacity-80"><span>✨🌿</span><span>🌿✨</span></div></div></div>`;
+  const renderCardFrontHtml = (type) => { const d = CARD_CATALOG[type] || CARD_CATALOG.swap; return `<div class="royal-card"><div class="royal-card-inner card-front-face p-3.5 text-center"><div class="pt-1 pb-3 flex flex-col items-center justify-center shrink-0"><div class="my-1.5">${d.artSvg}</div><h2 class="text-xl sm:text-2xl font-black text-[#f9e5a8]">${escapeHtml(d.name)}</h2></div><div class="rounded-xl bg-[#e7f1f8] border border-[#1e467a]/30 px-3 py-3 text-[#0b1c36] flex-1 flex items-center justify-center"><p class="text-xs sm:text-sm font-extrabold leading-relaxed whitespace-pre-line break-words">說明：${escapeHtml(d.desc)}</p></div></div></div>`; };
+
+  const hostCardTicketKey = () => `xmas_trio_host_card_ticket_${currentRoom}_${DEVICE_TOKEN}`;
+  function saveHostCardTicket() { store.set(hostCardTicketKey(), JSON.stringify({ status: hostCardStatus, tripleSlotIds: hostTripleSlotIds, ownedCardType: hostOwnedCardType, ownedSlotId: hostOwnedSlotId, epoch: hostCardTicketEpoch })); }
+  function loadHostCardTicket() {
+    const p = store.json(hostCardTicketKey(), {});
+    hostCardStatus = p.status || 'idle'; hostTripleSlotIds = Array.isArray(p.tripleSlotIds) ? p.tripleSlotIds : [];
+    hostOwnedCardType = p.ownedCardType || null; hostOwnedSlotId = p.ownedSlotId || null; hostCardTicketEpoch = Number(p.epoch || 0);
+    isHostCardShielded = hostCardStatus === 'locked';
+  }
+  function resetHostCardTicket(ep) {
+    cardRoundEpoch = ep; hostCardStatus = 'idle'; hostTripleSlotIds = []; hostOwnedCardType = null; hostOwnedSlotId = null; hostCardTicketEpoch = ep; isHostCardShielded = false;
+    saveHostCardTicket();
+  }
+
+  const isHostVipEarned = () => Boolean(getHostClaim()?.completed);
+  const isCardAvailable = (c) => c && (c.status === 'available' || (c.status === 'held' && (c.holderToken === DEVICE_TOKEN || (Date.now() - Number(c.heldAt || 0)) > LOCK_TTL_MS)));
+
+  async function tryAtomicUpdateHostCard(slotId, updater) {
+    if (connectionMode !== 'rtdb' || !rtdbBaseUrl) {
+      loadLocalHub(); const next = updater(deckCardsMap[slotId]); if (!next) return false;
+      deckCardsMap[slotId] = next; saveLocalHub(false); return true;
+    }
+    try {
+      const getRes = await fetch(hubUrl(`cardDeck/${slotId}`), { headers: { 'X-Firebase-ETag': 'true' } });
+      if (!getRes.ok) return false;
+      const etag = getRes.headers.get('ETag'), next = updater(await getRes.json());
+      if (!next || !etag) return false;
+      const putRes = await rtdbReq(`cardDeck/${slotId}`, 'PUT', next, { 'If-Match': etag });
+      if (putRes && putRes.ok) { deckCardsMap[slotId] = next; saveLocalHub(false); return true; }
+      return false;
+    } catch { return false; }
+  }
+
+  function renderCardsPanel() {
+    const all = Object.values(deckCardsMap), drawn = all.filter((c) => c.status === 'drawn').length, rem = Math.max(0, all.length - drawn);
+    $('tab-card-badge').textContent = isCardDrawLocked ? '🔒' : rem;
+    $('remain-cards-text').textContent = rem; $('total-cards-text').textContent = all.length; $('drawn-cards-text').textContent = drawn;
+
+    const lockDesc = $('card-lock-status-desc'), lockBtn = $('toggle-card-draw-lock-btn');
+    if (isCardDrawLocked) {
+      lockDesc.textContent = '🔒 目前禁止抽取（預防玩家提前偷抽）';
+      lockDesc.className = 'text-[11px] text-rose-200 font-bold mt-0.5';
+      lockBtn.textContent = '🔒 已禁止（點此開放）';
+      lockBtn.className = 'shrink-0 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#d83b49] to-[#9c202c] text-white font-black text-xs shadow active:scale-95 transition';
+    } else {
+      lockDesc.textContent = '🔓 目前已開放全場抽取聖誕命運！';
+      lockDesc.className = 'text-[11px] text-emerald-300 font-bold mt-0.5';
+      lockBtn.textContent = '🔓 已開放（點此禁止）';
+      lockBtn.className = 'shrink-0 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#259c64] to-[#1e8253] text-white font-black text-xs shadow active:scale-95 transition';
+    }
+
+    const vipEarned = isHostVipEarned();
+    $('host-card-vip-badge').textContent = vipEarned ? '👑 監督已確認：解鎖 3 選 1' : '一般單抽（待監督人確認任務）';
+    $('host-card-vip-badge').className = vipEarned
+      ? 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#f9e5a8] text-[#171104]'
+      : 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-white/10 text-[#bdd0e6] border border-white/20';
+    $('host-card-vip-hint').classList.toggle('hidden', hostCardStatus === 'locked');
+
+    ['host-card-single', 'host-card-pool', 'host-card-triple', 'host-card-owned'].forEach((s) => $(`${s}-stage`).classList.add('hidden'));
+    if (hostCardStatus === 'locked' && hostOwnedCardType) {
+      $('host-card-owned-stage').classList.remove('hidden');
+      $('host-owned-card-tag').textContent = `✅ ${hostRegisteredName || '主持人'} 的聖誕命運`;
+      $('toggle-host-card-shield-btn').textContent = isHostCardShielded ? '👁️ 亮出我的聖誕命運' : '🙈 暫時遮蔽卡面';
+      $('host-owned-card-render').innerHTML = isHostCardShielded ? renderCardBackHtml(false, '點擊亮出聖誕命運') : renderCardFrontHtml(hostOwnedCardType);
+    } else if (hostCardStatus === 'triple_picking' && hostTripleSlotIds.length === 3) {
+      $('host-card-triple-stage').classList.remove('hidden');
+      $('host-triple-cards-grid').innerHTML = hostTripleSlotIds.map((id, i) => `<div class="space-y-2">${renderCardFrontHtml(deckCardsMap[id]?.type)}<button type="button" data-host-choose-triple="${escapeHtml(id)}" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#f9e5a8] to-[#d8b25c] text-[#171104] font-black text-xs shadow">✅ 保留這張（第 ${i + 1} 張）</button></div>`).join('');
+    } else if (vipEarned) {
+      if (hostCardStatus === 'idle') hostCardStatus = 'pool_selecting';
+      $('host-card-pool-stage').classList.remove('hidden');
+      $('host-picked-counter-pill').textContent = `已選 ${hostTripleSlotIds.length} / 3`;
+      const avail = all.filter(isCardAvailable);
+      $('host-pool-cards-grid').innerHTML = avail.map((c, i) => `<div data-host-pick-pool="${escapeHtml(c.slotId)}" class="royal-card selectable !p-0 !shadow-none">${renderCardBackHtml(true, hostTripleSlotIds.includes(c.slotId) ? '✓ 已選' : `#${i + 1}`, hostTripleSlotIds.includes(c.slotId))}</div>`).join('');
+    } else {
+      $('host-card-single-stage').classList.remove('hidden');
+      $('host-card-back-wrap').innerHTML = renderCardBackHtml(false, isCardDrawLocked ? '🔒 尚未開放抽取' : (rem > 0 ? '聖誕命運卡牌' : '牌庫已抽完'));
+      const drawBtn = $('host-draw-single-card-btn');
+      drawBtn.disabled = isCardDrawLocked || isHostDrawingCard || !rem;
+      drawBtn.textContent = isCardDrawLocked ? '🔒 目前禁止抽取（請先開啟上方總開關）' : (isHostDrawingCard ? '⏳ 抽卡中…' : (!rem ? '🎄 牌庫已抽完' : '🃏 抽取主持人聖誕命運（限抽一次）'));
+    }
+
+    // 玩家特權名單
+    const pList = Object.entries(cardPlayersMap).map(([k, v]) => ({ key: k, ...v }));
+    $('players-roster-list').innerHTML = pList.length ? pList.map((p) => `
+      <div class="rounded-xl p-2.5 flex items-center justify-between gap-2 border ${p.vipGranted ? 'bg-[#d8b25c]/20 border-[#f9e5a8]' : 'bg-white/10 border-[#d8b25c]/25'}">
+        <span class="text-xs sm:text-sm font-black text-white truncate">${escapeHtml(p.name)}</span>
+        <button type="button" data-toggle-vip="${escapeHtml(p.key)}" class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-black ${p.vipGranted ? 'bg-[#f9e5a8] text-[#171104]' : 'bg-white/15 text-white border border-white/25'}">${p.vipGranted ? '👑 已享 3 選 1' : '⬜ 給予 3 選 1'}</button>
+      </div>
+    `).join('') : '<div class="text-center py-4 text-xs text-[#bdd0e6]">尚無玩家登記聖誕命運名單</div>';
+
+    // 牌庫剩餘張數明細
+    $('deck-breakdown-grid').innerHTML = CARD_ORDER.map((t) => {
+      const d = CARD_CATALOG[t], ofT = all.filter((c) => c.type === t), left = ofT.filter((c) => c.status !== 'drawn').length;
+      return `<div class="rounded-xl bg-white/10 border border-[#d8b25c]/25 px-3 py-2 flex items-center justify-between gap-2"><span class="text-xs font-extrabold text-white truncate">${d.icon} ${escapeHtml(d.name)}</span><span class="text-xs font-black text-[#f9e5a8] shrink-0">${left} / ${ofT.length}</span></div>`;
+    }).join('');
+  }
+
+  $('toggle-card-draw-lock-btn').addEventListener('click', async () => {
+    isCardDrawLocked = !isCardDrawLocked;
+    playTap();
+    renderCardsPanel();
+    saveLocalHub(false);
+    await rtdbReq('cardDrawLocked', 'PUT', isCardDrawLocked);
+    showToast(isCardDrawLocked ? '🔒 已鎖定禁止抽取聖誕命運！' : '🔓 已開放全場玩家抽取聖誕命運！');
+  });
+
+  $('host-draw-single-card-btn').addEventListener('click', async () => {
+    if (isCardDrawLocked) { playErrorSound(); return showToast('🔒 目前禁止抽取聖誕命運，請先開啟總開關！'); }
+    if (isHostDrawingCard || hostCardStatus !== 'idle') return;
+    isHostDrawingCard = true; renderCardsPanel();
+    try {
+      connectionMode === 'rtdb' && rtdbBaseUrl ? await fetchRtdbHub() : loadLocalHub();
+      if (isCardDrawLocked) return;
+      let won = null;
+      for (const c of shuffleArr(Object.values(deckCardsMap).filter(isCardAvailable))) {
+        if (await tryAtomicUpdateHostCard(c.slotId, (cur) => cur && isCardAvailable(cur) ? { ...cur, status: 'drawn', holderToken: DEVICE_TOKEN, heldAt: Date.now(), ownerName: hostRegisteredName || '主持人' } : null)) { won = c; break; }
+      }
+      if (!won) return showToast('🎄 牌庫已全數抽完！');
+      hostCardStatus = 'locked'; hostOwnedCardType = won.type; hostOwnedSlotId = won.slotId; hostCardTicketEpoch = cardRoundEpoch; isHostCardShielded = false;
+      saveHostCardTicket(); playSparkle(); renderCardsPanel();
+    } finally { isHostDrawingCard = false; renderCardsPanel(); }
+  });
+
+  $('host-pool-cards-grid').addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-host-pick-pool]'); if (!el || isHostDrawingCard) return;
+    if (isCardDrawLocked) { playErrorSound(); return showToast('🔒 目前禁止抽取聖誕命運，請先開啟總開關！'); }
+    const id = el.dataset.hostPickPool;
+    if (hostTripleSlotIds.includes(id) || hostTripleSlotIds.length >= 3) return;
+    isHostDrawingCard = true;
+    try {
+      if (!(await tryAtomicUpdateHostCard(id, (cur) => cur && isCardAvailable(cur) ? { ...cur, status: 'held', holderToken: DEVICE_TOKEN, heldAt: Date.now() } : null))) return showToast('⚠️ 這張剛被選走了，請挑另一張');
+      hostTripleSlotIds.push(id); playTap();
+      if (hostTripleSlotIds.length === 3) { hostCardStatus = 'triple_picking'; playSparkle(); }
+      saveHostCardTicket(); renderCardsPanel();
+    } finally { isHostDrawingCard = false; }
+  });
+
+  $('host-triple-cards-grid').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-host-choose-triple]'); if (!btn || isHostDrawingCard) return;
+    const chosenId = btn.dataset.hostChooseTriple; isHostDrawingCard = true;
+    try {
+      let chosenType = null;
+      const ok = await tryAtomicUpdateHostCard(chosenId, (cur) => { if (!cur || cur.status === 'drawn') return null; chosenType = cur.type; return { ...cur, status: 'drawn', holderToken: DEVICE_TOKEN, heldAt: Date.now(), ownerName: hostRegisteredName || '主持人' }; });
+      if (!ok || !chosenType) return;
+      for (const relId of hostTripleSlotIds.filter((x) => x !== chosenId)) {
+        await tryAtomicUpdateHostCard(relId, (cur) => cur?.status === 'held' && cur.holderToken === DEVICE_TOKEN ? { ...cur, status: 'available', holderToken: '', heldAt: 0 } : null);
+      }
+      hostCardStatus = 'locked'; hostOwnedCardType = chosenType; hostOwnedSlotId = chosenId; hostTripleSlotIds = []; hostCardTicketEpoch = cardRoundEpoch; isHostCardShielded = false;
+      saveHostCardTicket(); playSparkle(); renderCardsPanel();
+    } finally { isHostDrawingCard = false; }
+  });
+
+  const toggleHostOwnedCardShield = () => { if (hostCardStatus === 'locked') { isHostCardShielded = !isHostCardShielded; playTap(); renderCardsPanel(); } };
+  $('toggle-host-card-shield-btn').addEventListener('click', toggleHostOwnedCardShield);
+  $('host-owned-card-render').addEventListener('click', toggleHostOwnedCardShield);
+
+  $('add-vip-btn').addEventListener('click', async () => {
+    const name = $('add-vip-name-input').value.trim(), key = normalizePlayerKey(name);
+    if (!key) return showToast('⚠️ 請輸入玩家名字');
+    $('add-vip-name-input').value = '';
+    cardPlayersMap[key] = { ...(cardPlayersMap[key] || {}), name, vipGranted: true, status: cardPlayersMap[key]?.status || 'idle', cardType: cardPlayersMap[key]?.cardType || '', updatedAt: Date.now() };
+    saveLocalHub(false); await rtdbReq(`cardPlayers/${encodeURIComponent(key)}`, 'PUT', cardPlayersMap[key]);
+    playSparkle(); renderCardsPanel(); showToast(`👑 已授予「${name}」3 選 1 特權！`);
+  });
+
+  $('players-roster-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-toggle-vip]'); if (!btn) return;
+    const key = btn.dataset.toggleVip, cur = cardPlayersMap[key]; if (!cur) return;
+    const nextGrant = !cur.vipGranted;
+    cur.vipGranted = nextGrant;
+    cur.updatedAt = Date.now();
+
+    let restored = 0;
+    if (!nextGrant) {
+      cur.status = 'idle';
+      cur.cardType = '';
+      const tName = String(cur.name || '').trim(), tTok = String(cur.deviceToken || '').trim();
+      for (const [cid, card] of Object.entries(deckCardsMap)) {
+        if (card && ((tName && card.ownerName === tName) || (tTok && card.holderToken === tTok))) {
+          deckCardsMap[cid] = { ...card, status: 'available', holderToken: '', heldAt: 0, ownerName: '' };
+          restored++;
+          await rtdbReq(`cardDeck/${cid}`, 'PUT', deckCardsMap[cid]);
+        }
+      }
+    }
+
+    playTap();
+    renderCardsPanel();
+    saveLocalHub(false);
+    await rtdbReq(`cardPlayers/${encodeURIComponent(key)}`, 'PUT', cur);
+    showToast(nextGrant
+      ? `👑 已授予「${cur.name}」3 選 1 特權！`
+      : (restored > 0 ? `↩ 已收回「${cur.name}」的 3 選 1 並退回 ${restored} 張卡牌！` : `↩ 已收回「${cur.name}」的 3 選 1 特權！`));
+  });
+
+  $('sync-mission-vip-btn').addEventListener('click', async () => {
+    playTap();
+    let count = 0;
+    for (const c of getSortedClaims()) {
+      if (c && c.completed && !c.isHost && c.name) {
+        const key = normalizePlayerKey(c.name);
+        if (key) {
+          cardPlayersMap[key] = { ...(cardPlayersMap[key] || {}), name: c.name, vipGranted: true, status: cardPlayersMap[key]?.status || 'idle', cardType: cardPlayersMap[key]?.cardType || '', deviceToken: c.deviceToken || '', updatedAt: Date.now() };
+          await rtdbReq(`cardPlayers/${encodeURIComponent(key)}`, 'PUT', cardPlayersMap[key]);
+          count++;
+        }
+      }
+    }
+    saveLocalHub(false);
+    renderCardsPanel();
+    count ? (playSparkle(), showToast(`📥 已同步並授予 ${count} 位完成任務者 3 選 1 特權！`)) : showToast('💡 目前尚無標記「已完成」的玩家任務');
+  });
+
+  let tempDraftCounts = {};
+  function renderDeckConfigRows() {
+    let sum = 0;
+    CARD_ORDER.forEach((t) => { sum += Number(tempDraftCounts[t] || 0); });
+    $('config-sum-text').textContent = sum;
+    $('deck-config-rows').innerHTML = CARD_ORDER.map((t) => {
+      const d = CARD_CATALOG[t], cnt = Number(tempDraftCounts[t] || 0);
+      return `<div class="rounded-xl bg-white/10 border border-[#d8b25c]/30 px-3 py-2 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><span class="text-lg">${d.icon}</span><span class="text-xs font-extrabold text-[#fffaf0] truncate">${escapeHtml(d.name)}</span></div><div class="flex items-center gap-2 shrink-0"><button type="button" data-cfg-minus="${t}" class="w-8 h-8 rounded-lg bg-white/15 text-[#f9e5a8] font-black text-base active:scale-90">−</button><span class="w-6 text-center text-sm font-black text-[#f9e5a8]">${cnt}</span><button type="button" data-cfg-plus="${t}" class="w-8 h-8 rounded-lg bg-white/15 text-[#f9e5a8] font-black text-base active:scale-90">＋</button></div></div>`;
+    }).join('');
+  }
+
+  $('edit-deck-btn').addEventListener('click', () => { playTap(); tempDraftCounts = { ...customCounts }; renderDeckConfigRows(); $('deck-config-modal').classList.replace('hidden', 'flex'); });
+  $('deck-config-rows').addEventListener('click', (e) => {
+    const m = e.target.closest('[data-cfg-minus]'), p = e.target.closest('[data-cfg-plus]');
+    if (m) { const t = m.dataset.cfgMinus; tempDraftCounts[t] = Math.max(0, Number(tempDraftCounts[t] || 0) - 1); playTap(); renderDeckConfigRows(); }
+    else if (p) { const t = p.dataset.cfgPlus; tempDraftCounts[t] = Math.min(20, Number(tempDraftCounts[t] || 0) + 1); playTap(); renderDeckConfigRows(); }
+  });
+  const closeDeckConfig = () => $('deck-config-modal').classList.replace('flex', 'hidden');
+  $('close-deck-config-btn').addEventListener('click', closeDeckConfig);
+  $('cancel-deck-config-btn').addEventListener('click', closeDeckConfig);
+  $('apply-deck-config-btn').addEventListener('click', async () => {
+    let sum = 0; CARD_ORDER.forEach((t) => { sum += Number(tempDraftCounts[t] || 0); });
+    if (sum < 3) return showToast('⚠️ 牌庫總張數至少需 3 張以上！');
+    customCounts = { ...tempDraftCounts }; closeDeckConfig();
+    deckCardsMap = buildShuffledAnonymousDeck(customCounts); cardPlayersMap = {}; cardRoundEpoch = Date.now(); isCardDrawLocked = true; resetHostCardTicket(cardRoundEpoch);
+    renderAll(); saveLocalHub(false); await rtdbReq('', 'PATCH', { cardDeck: deckCardsMap, cardDeckCounts: customCounts, cardPlayers: {}, cardRoundEpoch, cardDrawLocked: true, updatedAt: Date.now() });
+    playSparkle(); showToast(`✅ 已套用新牌庫配置（共 ${sum} 張）並重新洗牌！`);
+  });
+
+  $('reset-deck-btn').addEventListener('click', () => openConfirm('🔄', '確定要重新洗牌聖誕命運嗎？', '重新洗牌並解鎖所有裝置新一輪抽卡（同時重置為禁止提前抽取狀態）。', '確定洗牌', async () => {
+    deckCardsMap = buildShuffledAnonymousDeck(customCounts); cardPlayersMap = {}; cardRoundEpoch = Date.now(); isCardDrawLocked = true; resetHostCardTicket(cardRoundEpoch);
+    renderAll(); saveLocalHub(false); await rtdbReq('', 'PATCH', { cardDeck: deckCardsMap, cardPlayers: {}, cardRoundEpoch, cardDrawLocked: true, updatedAt: Date.now() });
+    playSparkle(); showToast('🔄 已重新洗牌聖誕命運並設為禁止提前抽取！');
+  }));
+
+  /* =========================================
+     統一畫面渲染、雲端連線、布幕與背景飄雪
+     ========================================= */
+  function renderAll() {
+    renderGlobalHostNameUI();
+    renderHostGrid();
+    renderHostOwnGiftSection();
+    renderHostOwnCard();
+    renderAllPlayersList();
+    renderCardsPanel();
+    renderDressPanel();
+  }
+
+  async function fetchRtdbHub() {
+    if (!rtdbBaseUrl) return;
+    try {
+      const res = await fetch(hubUrl('')); if (!res.ok) return;
+      const data = await res.json();
+      applyHubSnapshot(data || {});
+    } catch {}
+  }
+
+  function loadLocalHub() {
+    const raw = store.json(localHubKey(), null);
+    applyHubSnapshot(raw || {});
+  }
+
+  function saveLocalHub(clearLocks) {
+    store.set(localHubKey(), JSON.stringify({
+      maxSlots, gifts: roomGiftsMap, giftLocks: clearLocks ? {} : roomGiftLocksMap, giftResetVersion,
+      missionClaims: missionClaimsMap, missionHolds: clearLocks ? {} : missionHoldsMap, hostSupervisor: assignedHostSupervisor,
+      missionRoundEpoch, cardDeck: deckCardsMap, cardDeckCounts: customCounts, cardPlayers: cardPlayersMap, cardRoundEpoch,
+      cardDrawLocked: isCardDrawLocked, dressTheme: dressThemeName, dressRecords: dressRecordsMap, updatedAt: Date.now()
+    }));
+  }
+
+  function startPolling() { clearInterval(pollTimer); if (connectionMode === 'rtdb' && rtdbBaseUrl) { fetchRtdbHub(); pollTimer = setInterval(fetchRtdbHub, 3500); } }
+
+  $('privacy-curtain-btn').addEventListener('click', () => { playPrivacySwoosh(); $('privacy-curtain').classList.replace('hidden', 'flex'); });
+  $('privacy-curtain').addEventListener('click', () => { playTap(); $('privacy-curtain').classList.replace('flex', 'hidden'); });
+  $('refresh-btn').addEventListener('click', async () => { playTap(); connectionMode === 'rtdb' ? await fetchRtdbHub() : loadLocalHub(); showToast('🔄 已同步最新派對資料'); });
+
+  $('full-reset-all-btn').addEventListener('click', () => {
+    openConfirm(
+      '💣',
+      '確定執行「全部重置」並清空資料庫？',
+      `這將會徹底清空房間「${currentRoom}」內的所有禮物、秘密任務、聖誕命運卡牌、服裝統計與名單，並重新洗牌（聖誕命運將預設鎖定禁止提前抽取）！`,
+      '確定全部清空重置',
+      async () => {
+        const nowEpoch = Date.now();
+        roomGiftsMap = {};
+        roomGiftLocksMap = {};
+        giftResetVersion = nowEpoch;
+        resetHostOwnGiftTicket(nowEpoch);
+
+        missionClaimsMap = {};
+        missionHoldsMap = {};
+        assignedHostSupervisor = null;
+        missionRoundEpoch = nowEpoch;
+        hostPhase = 'ready';
+        hostMissionIdx = null;
+        hostCardShielded = false;
+
+        deckCardsMap = buildShuffledAnonymousDeck(customCounts);
+        cardPlayersMap = {};
+        cardRoundEpoch = nowEpoch;
+        isCardDrawLocked = true;
+        resetHostCardTicket(nowEpoch);
+
+        dressRecordsMap = {};
+        syncDressRosterFromAll(false);
+
+        saveLocalHub(true);
+        await rtdbReq('', 'PUT', {
+          maxSlots,
+          gifts: {},
+          giftLocks: {},
+          giftResetVersion: nowEpoch,
+          missionClaims: {},
+          missionHolds: {},
+          hostSupervisor: null,
+          missionRoundEpoch: nowEpoch,
+          cardDeck: deckCardsMap,
+          cardDeckCounts: customCounts,
+          cardPlayers: {},
+          cardRoundEpoch: nowEpoch,
+          cardDrawLocked: true,
+          dressTheme: dressThemeName,
+          dressRecords: dressRecordsMap,
+          updatedAt: nowEpoch
+        });
+
+        playSparkle();
+        renderAll();
+        showToast('💣 資料庫已全部清空重置！所有玩家手機已解鎖新一輪');
+      }
+    );
+  });
+
+  $('copy-player-link-btn').addEventListener('click', () => {
+    let text = `🎄 聖誕派對三合一（房號：${currentRoom}）`;
+    if (/^https?:$/i.test(window.location.protocol)) {
+      const u = new URL('xmas_party_player.html', window.location.href);
+      u.searchParams.set('room', currentRoom); u.searchParams.set('slots', String(maxSlots));
+      if (connectionMode === 'rtdb' && rtdbBaseUrl) u.searchParams.set('db', rtdbBaseUrl);
+      text = `🎄 聖誕派對三合一（秘密任務 ＋ 禮物抽號 ＋ 聖誕命運）\n🏠 派對房號：${currentRoom}（共 ${maxSlots} 人）\n🎅 點連結登記一次名字，即可一次玩齊三個遊戲：\n${u.toString()}`;
+    }
+    copyTextSafe(text, '🔗 已複製「玩家三合一連結」，貼到群組即可！');
+  });
+
+  $('switch-room-btn').addEventListener('click', () => {
+    currentRoom = sanitizeRoom($('room-input').value); $('room-input').value = currentRoom;
+    giftResetVersion = missionRoundEpoch = cardRoundEpoch = 0; hostPhase = 'ready'; hostMissionIdx = null;
+    loadGlobalHostName(); loadHostOwnGiftTicket(); loadHostCardTicket(); playTap();
+    connectionMode === 'rtdb' ? startPolling() : loadLocalHub(); renderAll(); showToast(`🏠 已切換至派對房間：${currentRoom}`);
+  });
+
+  $('confirm-cancel').addEventListener('click', closeConfirm);
+  $('confirm-ok').addEventListener('click', () => { const cb = confirmCallback; closeConfirm(); if (cb) cb(); });
+
+  const openCloudModal = () => { $('rtdb-url-input').value = rtdbBaseUrl; $('cloud-modal').classList.replace('hidden', 'flex'); };
+  const closeCloudModal = () => $('cloud-modal').classList.replace('flex', 'hidden');
+  $('sync-badge').addEventListener('click', openCloudModal); $('open-cloud-setup-btn').addEventListener('click', openCloudModal); $('close-cloud-btn').addEventListener('click', closeCloudModal);
+
+  $('save-rtdb-btn').addEventListener('click', async () => {
+    const raw = $('rtdb-url-input').value.trim().replace(/\/+$/, ''), btn = $('save-rtdb-btn');
+    if (!/^https:\/\/.+/.test(raw)) return showToast('⚠️ 請輸入正確的 https:// Firebase 網址');
+    btn.disabled = true; btn.textContent = '⏳ 連線測試中…';
+    try {
+      const res = await fetch(`${raw}/${TRIO_RTDB_ROOT}/${encodeURIComponent(currentRoom)}.json`);
+      if (!res.ok) throw new Error();
+      const existing = await res.json();
+      rtdbBaseUrl = raw; store.set(TRIO_DB_KEY, rtdbBaseUrl); connectionMode = 'rtdb'; updateSyncBadge('rtdb');
+      if (existing) applyHubSnapshot(existing); else await rtdbReq('maxSlots', 'PUT', maxSlots);
+      startPolling(); closeCloudModal(); playSparkle(); showToast('☁️ 雲端連線成功！快複製玩家三合一連結吧');
+    } catch { showToast('❌ 連線失敗，請確認網址與 Rules 讀寫權限'); }
+    finally { btn.disabled = false; btn.textContent = '✅ 測試並啟用多機雲端連線'; }
+  });
+
+  $('use-local-btn').addEventListener('click', () => { clearInterval(pollTimer); connectionMode = 'local'; rtdbBaseUrl = ''; store.del(TRIO_DB_KEY); updateSyncBadge('local'); loadLocalHub(); closeCloudModal(); showToast('📱 已切換為本機測試模式'); });
+  $('bgm-btn').addEventListener('click', cycleBgm);
+  $('sound-btn').addEventListener('click', () => { soundEnabled = !soundEnabled; $('sound-btn').textContent = soundEnabled ? '🔊' : '🔇'; if (soundEnabled) playTap(); });
+  window.addEventListener('storage', (e) => { if (e.key === localHubKey() && connectionMode === 'local') loadLocalHub(); });
+
+  function initTrioHost() {
+    const params = new URLSearchParams(window.location.search), pRoom = params.get('room'), pDb = params.get('db'), pSlots = Number(params.get('slots'));
+    if (pRoom) currentRoom = sanitizeRoom(pRoom);
+    if (pSlots >= MIN_SLOTS && pSlots <= MAX_SLOTS) maxSlots = pSlots;
+    $('room-input').value = currentRoom;
+
+    loadGlobalHostName(); loadHostOwnGiftTicket(); loadHostCardTicket();
+    const savedDb = pDb || store.get(TRIO_DB_KEY);
+    if (savedDb && /^https?:\/\//i.test(savedDb)) {
+      rtdbBaseUrl = savedDb.replace(/\/+$/, ''); store.set(TRIO_DB_KEY, rtdbBaseUrl); $('rtdb-url-input').value = rtdbBaseUrl;
+      connectionMode = 'rtdb'; updateSyncBadge('rtdb'); startPolling();
+    } else { connectionMode = 'local'; updateSyncBadge('local'); loadLocalHub(); }
+    renderAll();
+  }
+
+  const canvas = $('snow-canvas'), ctx = canvas?.getContext('2d'); let sw = 0, sh = 0, flakes = [];
+  function initSnow() {
+    if (!canvas) return; sw = canvas.width = window.innerWidth; sh = canvas.height = window.innerHeight;
+    if (!flakes.length) flakes = Array.from({ length: Math.min(48, Math.floor(sw * sh / 15000) + 18) }, () => ({ x: Math.random() * sw, y: Math.random() * sh, r: Math.random() * 2.4 + 1, vy: Math.random() * 0.6 + 0.25, vx: (Math.random() - 0.5) * 0.35, a: Math.random() * 0.45 + 0.2 }));
+  }
+  function animateSnow() {
+    if (!ctx) return; ctx.clearRect(0, 0, sw, sh);
+    for (const f of flakes) {
+      f.y += f.vy; f.x += f.vx + Math.sin(f.y * 0.015) * 0.2;
+      if (f.y > sh + 6) { f.y = -6; f.x = Math.random() * sw; }
+      if (f.x > sw + 6) f.x = -6; if (f.x < -6) f.x = sw + 6;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,248,233,${f.a})`; ctx.fill();
+    }
+    requestAnimationFrame(animateSnow);
+  }
+  window.addEventListener('resize', initSnow);
+  window.onload = () => { initSnow(); animateSnow(); initTrioHost(); };
+})();
+</script>
+</body>
+</html>
